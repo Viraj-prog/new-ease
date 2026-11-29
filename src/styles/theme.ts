@@ -40,8 +40,6 @@ export const lightColors = {
   alertTint: '#FBDADA',    // soft red badge background, such as a cancelled trip
   ring: '#FFFFFF',         // outline around map dots
   star: '#FFC857',
-  pickup: '#8B6CD6',
-  dropoff: '#10171B',      // not specified for light; uses the main text colour
 
   // overlays
   scrim: 'rgba(16,23,27,0.45)',
@@ -97,8 +95,6 @@ export const darkColors: Colors = {
   alertTint: '#2B1618',
   ring: '#F1F5F3',
   star: '#FFC857',
-  pickup: '#8B6CD6',
-  dropoff: '#F1F5F3',
 
   statBg: '#2A3138',       // lighter than the dark sheet so the tag still shows
   onStat: '#FFFFFF',

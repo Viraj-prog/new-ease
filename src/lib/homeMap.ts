@@ -24,14 +24,15 @@ export function homeMapContent(input: Input) {
 
   let markers: MapMarker[];
   if (shownTrip) {
-    // A posted trip shows its own start and end like the preview does, then the purple dots.
+    // A posted trip shows its own start and end like the preview does, then a blue dot at each waiting rider's pickup,
+    // the same blue the numbered pickup stops use.
     const ends: MapMarker[] = route.length > 1
       ? [
           { id: 'trip-start', point: route[0], color: colors.brand },
           { id: 'trip-end', point: route[route.length - 1], color: colors.alert },
         ]
       : [];
-    markers = [...ends, ...input.requestMarkers.map((m) => ({ ...m, color: colors.pickup }))];
+    markers = [...ends, ...input.requestMarkers.map((m) => ({ ...m, color: colors.brand }))];
   } else if (preview) {
     markers = [
       { id: 'start', point: preview.start, color: colors.brand },
