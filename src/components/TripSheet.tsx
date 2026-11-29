@@ -92,7 +92,7 @@ export default function TripSheet(p: Props) {
   }
 
   const startCancel = (
-    <View>
+    <View style={styles.startCancel}>
       <View style={styles.row}>
         {/* The same width as Cancel trip, even with a line of text under Start trip. */}
         <View style={styles.half}>{p.lifecycleActions}</View>
@@ -177,10 +177,6 @@ export default function TripSheet(p: Props) {
           );
         })}
         {stops}
-        <View style={styles.note}>
-          <Icon name='check-circle' size={22} color={colors.onTint} />
-          <Text style={styles.noteText}>Within your {p.mddKm} km limit</Text>
-        </View>
         {startCancel}
       </View>
     );
@@ -219,6 +215,7 @@ const makeStyles = (c: Colors) =>
     divider: { height: 1, backgroundColor: c.border, marginBottom: 10 },
     row: { flexDirection: 'row', gap: 12, marginTop: 8 },
     tripEnds: { marginTop: 12 },
+    startCancel: { marginTop: 8 },
     links: { flexDirection: 'row', justifyContent: 'center', gap: 40 },
     half: { flex: 1 },
     button: { flex: 1, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
