@@ -19,22 +19,35 @@ type NextProps = {
   // The mark being saved, if any.
   busy: StopMark | null;
   onMark: (requestId: string, mark: StopMark) => void;
+  // Finish the trip: the main action once every stop is done, or when nobody is booked.
+  onFinish: () => void;
+  finishing?: boolean;
 };
 
 // The first stop still to do on a trip under way, with the buttons that record what happened.
-export function NextStop({ stops, busy, onMark }: NextProps) {
+export function NextStop({ stops, busy, onMark, onFinish, finishing }: NextProps) {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
   // The passenger being confirmed as a no show.
   const [noShow, setNoShow] = useState<NamedStop | null>(null);
 
-  if (stops.length === 0) return null;
   const next = stops.find((s) => !s.done);
   if (!next) {
     return (
       <View style={styles.card}>
-        <Text style={styles.label}>All stops done</Text>
+        <Text style={styles.label}>{stops.length ? 'All stops done' : 'No passengers booked'}</Text>
         <Text style={styles.title}>Finish the trip when you arrive.</Text>
+        <View style={styles.row}>
+          <PressButton
+            style={[styles.button, styles.finish]}
+            disabled={finishing}
+            onPress={onFinish}
+          >
+            {finishing
+              ? <ActivityIndicator color={colors.onSuccess} />
+              : <Text style={[styles.mainText, { color: colors.onSuccess }]}>Finish trip</Text>}
+          </PressButton>
+        </View>
       </View>
     );
   }
@@ -124,6 +137,7 @@ const makeStyles = (c: Colors) =>
     row: { flexDirection: 'row', gap: 12, marginTop: 12 },
     button: { flex: 1, minHeight: 50, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
     main: { backgroundColor: c.brand },
+    finish: { backgroundColor: c.success },
     mainText: { fontFamily: fonts.semibold, fontSize: 17, color: c.onBrand },
     quiet: { borderWidth: 1, borderColor: c.handle },
     quietText: { fontFamily: fonts.semibold, fontSize: 17, color: c.text },

@@ -1,7 +1,7 @@
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InlineNotice from '@/components/InlineNotice';
 import { PlannedRouteSummary } from '@/components/RoutePreview';
-import TripLifecycleActions from '@/components/TripLifecycleActions';
+import TripLifecycleActions, { useFinishTrip } from '@/components/TripLifecycleActions';
 import TripSheet from '@/components/TripSheet';
 import { NextStop, StopChecklist } from '@/components/TripStops';
 import type { useDriverFlow } from '@/hooks/useDriverFlow';
@@ -34,6 +34,10 @@ export default function DriverTripPanel(p: Props) {
   const notify = useNotify();
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [ending, setEnding] = useState(false);
+  const busy = driver.responding || p.cancelling;
+  const { finishing, askFinish, finishDialog } = useFinishTrip(trip.rideId, trip.status, busy, p.onFinished);
+  // Every booked stop is marked (or nobody is booked): Finish trip becomes the main button.
+  const allDone = driver.stops.every((s) => s.done);
 
   async function endEarly() {
     setEnding(true);
@@ -78,23 +82,34 @@ export default function DriverTripPanel(p: Props) {
         onDecline={() => p.onAnswer(false)}
         onNotNow={driver.closePopup}
         inProgress={inProgress}
-        nextStop={<NextStop stops={driver.stops} busy={driver.marking} onMark={driver.mark} />}
+        nextStop={
+          <NextStop
+            stops={driver.stops}
+            busy={driver.marking}
+            onMark={driver.mark}
+            onFinish={askFinish}
+            finishing={finishing}
+          />
+        }
         stopList={<StopChecklist stops={driver.stops} />}
+        onFinish={allDone ? undefined : askFinish}
         onEndEarly={() => setConfirmEnd(true)}
         lifecycleActions={
           <TripLifecycleActions
             key={trip.rideId}
             large
+            resumeOnly
             rideId={trip.rideId}
             status={trip.status}
             departAt={trip.when}
-            disabled={driver.responding || p.cancelling}
+            disabled={busy || finishing}
             onChanged={(status) => (status === 'in_progress' ? p.onStarted() : p.onFinished())}
           />
         }
         onCancel={inProgress ? undefined : p.onCancel}
         onScheduleAnother={p.onScheduleAnother}
       />
+      {finishDialog}
       <ConfirmDialog
         visible={confirmEnd}
         title='Cancel this trip?'

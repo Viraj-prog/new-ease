@@ -32,6 +32,9 @@ type Props = {
   // Trip under way: the stop to do next, and the list of all of them.
   nextStop?: ReactNode;
   stopList?: ReactNode;
+  // Finish trip as a quiet link, while stops are still to do. Once they are done it moves into
+  // the next-stop card as the main button.
+  onFinish?: () => void;
   onEndEarly?: () => void;
   onCancel?: () => void;
   onScheduleAnother: () => void;
@@ -70,11 +73,18 @@ export default function TripSheet(p: Props) {
         <View style={styles.row}>{p.lifecycleActions}</View>
         {p.stopList ?? null}
         <View style={styles.tripEnds}>{stops}</View>
-        {p.onEndEarly && (
-          <Pressable onPress={p.onEndEarly} hitSlop={8} accessibilityRole='button'>
-            <Text style={[styles.link, { color: colors.alertText }]}>Cancel trip</Text>
-          </Pressable>
-        )}
+        <View style={styles.links}>
+          {p.onFinish && (
+            <Pressable onPress={p.onFinish} hitSlop={8} accessibilityRole='button'>
+              <Text style={styles.link}>Finish trip</Text>
+            </Pressable>
+          )}
+          {p.onEndEarly && (
+            <Pressable onPress={p.onEndEarly} hitSlop={8} accessibilityRole='button'>
+              <Text style={[styles.link, { color: colors.alertText }]}>Cancel trip</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
     );
   }
@@ -223,6 +233,7 @@ const makeStyles = (c: Colors) =>
     divider: { height: 1, backgroundColor: c.border, marginBottom: 10 },
     row: { flexDirection: 'row', gap: 12, marginTop: 8 },
     tripEnds: { marginTop: 12 },
+    links: { flexDirection: 'row', justifyContent: 'center', gap: 40 },
     half: { flex: 1 },
     button: { flex: 1, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
     buttonText: { fontFamily: fonts.semibold, fontSize: 17 },
