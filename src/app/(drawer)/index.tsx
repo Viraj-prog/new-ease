@@ -269,9 +269,11 @@ export default function HomeScreen() {
     setPreviewHeight, setHomeHeight,
   } = useHomeSheet({
     windowHeight,
+    topInset: insets.top,
     bottomInset: insets.bottom,
     showPreview,
     showHome: !showPlan,
+    topChrome: showTrip || showPreview,
   });
 
   // Back from the driver list returns to the route preview.

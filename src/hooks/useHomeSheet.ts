@@ -9,20 +9,26 @@ const TRIP_FRACTION = 0.46;
 export const SNAP = { MID: 1, TRIP: 2, FULL: 3 };
 // Height of the sheet's drag handle, above its content.
 const HANDLE_HEIGHT = 24;
+// The round button and title chip at the top of the map: their offset below the status bar,
+// their height, and the gap the raised sheet keeps below them.
+const TOP_CHROME = 8 + 46 + 12;
 // The home sheet grows to show all of its rows, but never past this share of the screen.
 const HOME_MAX_FRACTION = 0.6;
 
 type Options = {
   windowHeight: number;
+  topInset: number;
   bottomInset: number;
   // A driver's route preview is on screen.
   showPreview: boolean;
   // The recent and saved trips are on screen (nothing is being planned).
   showHome: boolean;
+  // A title chip and back button sit at the top of the map; the full sheet stops below them.
+  topChrome: boolean;
 };
 
 // How tall the Home sheet can be and how the things floating on its edge follow it.
-export function useHomeSheet({ windowHeight, bottomInset, showPreview, showHome }: Options) {
+export function useHomeSheet({ windowHeight, topInset, bottomInset, showPreview, showHome, topChrome }: Options) {
   // How tall the preview's and the home view's contents are, measured once they are on screen.
   const [previewHeight, setPreviewHeight] = useState(0);
   const [homeHeight, setHomeHeight] = useState(0);
@@ -61,9 +67,12 @@ export function useHomeSheet({ windowHeight, bottomInset, showPreview, showHome 
     : 0;
   const tallPreview = previewNeeds > tripHeight ? Math.ceil(previewNeeds) : null;
 
+  // Raised all the way, the sheet stops below the back button and title chip when they are shown.
+  const fullHeight = topChrome ? Math.floor(windowHeight - topInset - TOP_CHROME) : windowHeight * 0.94;
+
   const snapPoints = useMemo(
-    () => ['23%', midHeight, tallPreview ?? `${TRIP_FRACTION * 100}%`, '94%'],
-    [midHeight, tallPreview],
+    () => ['23%', midHeight, tallPreview ?? `${TRIP_FRACTION * 100}%`, fullHeight],
+    [midHeight, tallPreview, fullHeight],
   );
 
   return {
