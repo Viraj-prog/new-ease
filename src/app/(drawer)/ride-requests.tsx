@@ -5,7 +5,7 @@ import InteractiveMap from '@/components/map';
 import { PlannedRouteSummary } from '@/components/RoutePreview';
 import { useAuth } from '@/lib/auth';
 import { useDriverRequestEstimates } from '@/hooks/useDriverRequestEstimates';
-import { formatDriverFare, formatExtraDistance } from '@/lib/driverExtras';
+import { formatAddedDistance, formatDriverFare } from '@/lib/driverExtras';
 import { useNotify } from '@/lib/notify';
 import { errText } from '@/lib/places';
 import { acceptPlannedRequest, declineRequest, loadDriverRideState, loadDriverTrip, type DriverRideState, type Req } from '@/lib/rides';
@@ -160,17 +160,15 @@ export default function RideRequestsScreen() {
                 return (
                   <View style={styles.card} key={request.id}>
                     <View style={styles.row}>
-                      <Text style={styles.name}>{request.passengerName ?? 'A passenger'}</Text>
-                      <Text style={styles.detail}>{formatDriverFare(request.fare)}</Text>
+                      <Text style={styles.name} numberOfLines={1}>{request.passengerName ?? 'A passenger'}</Text>
+                      <Text style={styles.fare}>{formatDriverFare(request.fare)}</Text>
                     </View>
-                    <Text style={styles.detail}>
-                      {request.status === 'accepted' && pickup >= 0 && dropoff >= 0
-                        ? `Pickup ${pickup + 1} · Drop-off ${dropoff + 1}`
-                        : `Pickup ${request.pickupKm.toFixed(1)} km away · Drop-off ${request.dropoffKm.toFixed(1)} km away`}
-                    </Text>
+                    {request.status === 'accepted' && pickup >= 0 && dropoff >= 0 && (
+                      <Text style={styles.detail}>{`Pickup ${pickup + 1} · Drop-off ${dropoff + 1}`}</Text>
+                    )}
                     {request.status !== 'accepted' && (
                       estimate?.kind === 'available'
-                        ? <Text style={styles.detail}>{formatExtraDistance(estimate.extraKm)}</Text>
+                        ? <Text style={styles.detail}>{formatAddedDistance(estimate.extraKm)}</Text>
                         : estimate
                           ? <InlineNotice
                               message={estimate.message}
@@ -224,6 +222,7 @@ const makeStyles = (c: Colors) => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   name: { flex: 1, fontFamily: fonts.semibold, fontSize: 16, color: c.text },
   detail: { fontFamily: fonts.regular, fontSize: 14, color: c.textSecondary },
+  fare: { fontFamily: fonts.titleSemibold, fontSize: 20, color: c.text },
   button: { flex: 1, borderRadius: 12, padding: 10, alignItems: 'center' },
   decline: { fontFamily: fonts.semibold, color: c.alertText },
   accept: { backgroundColor: c.brand },

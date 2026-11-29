@@ -1,7 +1,7 @@
 import Icon from '@/components/Icon';
 import StopsList from '@/components/StopsList';
 import type { CandidateEstimate, Req } from '@/lib/rides';
-import { formatDriverFare, formatExtraDistance } from '@/lib/driverExtras';
+import { formatAddedDistance, formatDriverFare } from '@/lib/driverExtras';
 import InlineNotice from '@/components/InlineNotice';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
@@ -109,7 +109,6 @@ export default function TripSheet(p: Props) {
   // A passenger is asking for this trip.
   if (p.request) {
     const r = p.request;
-    const worst = Math.max(r.pickupKm, r.dropoffKm);
     return (
       <View>
         <View style={styles.personCard}>
@@ -117,38 +116,23 @@ export default function TripSheet(p: Props) {
             <Text style={[styles.avatarText, { color: avatar.fg }]}>{initialsOf(name)}</Text>
           </View>
           <View style={styles.personText}>
-            <Text style={styles.personName}>{name ?? 'A passenger'}</Text>
+            <Text style={styles.personName} numberOfLines={1}>{name ?? 'A passenger'}</Text>
             <Text style={styles.personSub}>wants to join your trip</Text>
           </View>
+          <Text style={styles.fare}>{formatDriverFare(r.fare)}</Text>
         </View>
 
-        <View style={styles.details}>
-          <View style={styles.detailRow}>
-            <View style={[styles.dot, { backgroundColor: colors.pickup }]} />
-            <Text style={styles.detailLabel}>Pickup</Text>
-            <Text style={styles.detailText}>{r.pickupKm.toFixed(1)} km from your route</Text>
+        {/* One figure for the detour: how much longer this passenger makes the trip. */}
+        {p.estimate?.kind === 'available' && (
+          <View style={styles.note}>
+            <Icon name='check-circle' size={22} color={colors.onTint} />
+            <Text style={styles.noteText}>{formatAddedDistance(p.estimate.extraKm)}</Text>
           </View>
-          <View style={styles.detailRow}>
-            <View style={[styles.dot, { backgroundColor: colors.text }]} />
-            <Text style={styles.detailLabel}>Drop-off</Text>
-            <Text style={styles.detailText}>{r.dropoffKm.toFixed(1)} km from your route</Text>
-          </View>
-        </View>
-
-        <View style={styles.note}>
-          <Icon name='check-circle' size={22} color={colors.onTint} />
-          <Text style={styles.noteText}>
-            {`Detour ${worst.toFixed(1)} km · within your ${p.mddKm} km limit`}
-          </Text>
-        </View>
-        <Text style={styles.detailText}>
-          {formatDriverFare(r.fare)}
-          {p.estimate?.kind === 'available' ? ` · ${formatExtraDistance(p.estimate.extraKm)}` : ''}
-        </Text>
+        )}
         {p.estimate && p.estimate.kind !== 'available' && (
           <InlineNotice message={p.estimate.message} onRetry={p.estimate.kind === 'retry' ? p.onRetryCheck : undefined} />
         )}
-        {!p.estimate && <Text style={styles.detailText}>Checking route…</Text>}
+        {!p.estimate && <Text style={styles.checking}>Checking route…</Text>}
 
         <View style={styles.row}>
           {r.status === 'pending' && (
@@ -258,11 +242,8 @@ const makeStyles = (c: Colors) =>
     personText: { flex: 1 },
     personName: { fontFamily: fonts.semibold, fontSize: 18, color: c.text },
     personSub: { fontFamily: fonts.regular, fontSize: 14, color: c.textSecondary },
-    details: { gap: 10, marginBottom: 14 },
-    detailRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    dot: { width: 14, height: 14, borderRadius: 7 },
-    detailLabel: { fontFamily: fonts.regular, fontSize: 14, color: c.textSecondary, width: 62 },
-    detailText: { flex: 1, fontFamily: fonts.medium, fontSize: 16, color: c.text },
+    fare: { fontFamily: fonts.titleSemibold, fontSize: 22, color: c.text, marginRight: 8 },
+    checking: { fontFamily: fonts.regular, fontSize: 14, color: c.textSecondary, marginVertical: 6 },
     note: {
       flexDirection: 'row',
       alignItems: 'center',
