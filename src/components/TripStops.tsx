@@ -83,8 +83,10 @@ export function NextStop({ stops, busy, onMark, onFinish, finishing }: NextProps
 
       <ConfirmDialog
         visible={!!noShow}
-        title='No show?'
-        message={`${noShow?.name ?? 'This passenger'}’s booking will be cancelled. This cannot be undone.`}
+        title={`Mark ${noShow?.name ?? 'this passenger'} as a no show?`}
+        message='Their booking will be cancelled. This cannot be undone.'
+        yesLabel='Mark no show'
+        noLabel='Keep waiting'
         onYes={() => {
           if (noShow) onMark(noShow.stop.requestId, 'no_show');
           setNoShow(null);

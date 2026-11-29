@@ -22,7 +22,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type RideTab = 'pending' | 'history';
-type Confirm = { title: string; message: string; run: () => Promise<string | null> };
+type Confirm = { title: string; message: string; yes: string; no: string; run: () => Promise<string | null> };
 const tabs: ToggleOption<RideTab>[] = [
   { key: 'pending', label: 'Pending', icon: 'calendar' },
   { key: 'history', label: 'History', icon: 'clock' },
@@ -125,6 +125,8 @@ export default function RidesScreen() {
             kind: 'danger' as const,
             onPress: () => setConfirm({
               title: 'Cancel this ride?',
+              yes: 'Cancel ride',
+              no: 'Keep ride',
               message: r.passengers.length
                 ? 'Accepted passengers will return to searching. This ride will move to History.'
                 : 'This ride will move to History and any pending offers will close.',
@@ -172,6 +174,8 @@ export default function RidesScreen() {
             kind: 'danger' as const,
             onPress: () => setConfirm({
               title: 'Cancel this ride?',
+              yes: 'Cancel ride',
+              no: 'Keep ride',
               message: accepted
                 ? 'Your driver will no longer have you booked.'
                 : 'This withdraws your request from every driver you sent it to.',
@@ -203,6 +207,8 @@ export default function RidesScreen() {
             kind: 'danger',
             onPress: () => setConfirm({
               title: 'Cancel this search?',
+              yes: 'Cancel search',
+              no: 'Keep searching',
               message: 'Drivers will no longer see you or be able to book you.',
               run: () => cancelBooked(search.requestId),
             }),
@@ -261,6 +267,8 @@ export default function RidesScreen() {
         visible={!!confirm}
         title={confirm?.title ?? ''}
         message={confirm?.message ?? ''}
+        yesLabel={confirm?.yes ?? ''}
+        noLabel={confirm?.no ?? ''}
         busy={cancelling}
         onYes={runConfirmed}
         onNo={() => setConfirm(null)}

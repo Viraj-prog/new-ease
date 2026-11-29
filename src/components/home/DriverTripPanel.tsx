@@ -119,6 +119,8 @@ export default function DriverTripPanel(p: Props) {
       <ConfirmDialog
         visible={confirmEnd}
         title='Cancel this trip?'
+        yesLabel='Cancel trip'
+        noLabel='Keep trip'
         message={driver.passengers.length
           ? 'Passengers waiting or in your car will be cancelled and told. Anyone already dropped off stays completed.'
           : 'This ride will move to History.'}

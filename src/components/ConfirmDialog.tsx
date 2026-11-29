@@ -9,16 +9,25 @@ type Props = {
   visible: boolean;
   title: string;
   message: string;
-  // Shows a spinner on the Yes button and ignores taps while the action runs.
+  // The buttons say what they do: "Finish trip" and "Keep driving", never Yes and No.
+  yesLabel: string;
+  noLabel: string;
+  // Coral for cancelling or removing something; green for finishing.
+  tone?: 'danger' | 'success';
+  // Shows a spinner on the confirm button and ignores taps while the action runs.
   busy?: boolean;
   onYes: () => void;
   onNo: () => void;
 };
 
-// "Are you sure?" popup with a quiet No and a red Yes.
-export default function ConfirmDialog({ visible, title, message, busy, onYes, onNo }: Props) {
+// "Are you sure?" popup: a quiet button that keeps things as they are, and one that acts.
+export default function ConfirmDialog({
+  visible, title, message, yesLabel, noLabel, tone = 'danger', busy, onYes, onNo,
+}: Props) {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
+  const fill = tone === 'success' ? colors.success : colors.alert;
+  const onFill = tone === 'success' ? colors.onSuccess : colors.onAlert;
 
   return (
     <PopupShell visible={visible} onClose={busy ? undefined : onNo} style={styles.card}>
@@ -26,10 +35,12 @@ export default function ConfirmDialog({ visible, title, message, busy, onYes, on
       <Text style={styles.message}>{message}</Text>
       <View style={styles.row}>
         <PressButton ghost style={[styles.button, styles.no]} onPress={onNo} disabled={busy}>
-          <Text style={styles.noText}>No</Text>
+          <Text style={styles.noText} numberOfLines={1} adjustsFontSizeToFit>{noLabel}</Text>
         </PressButton>
-        <PressButton style={styles.button} onPress={onYes} disabled={busy}>
-          {busy ? <ActivityIndicator color={colors.onAlert} /> : <Text style={styles.yesText}>Yes</Text>}
+        <PressButton style={[styles.button, { backgroundColor: fill }]} onPress={onYes} disabled={busy}>
+          {busy
+            ? <ActivityIndicator color={onFill} />
+            : <Text style={[styles.yesText, { color: onFill }]} numberOfLines={1} adjustsFontSizeToFit>{yesLabel}</Text>}
         </PressButton>
       </View>
     </PopupShell>
@@ -52,11 +63,11 @@ const makeStyles = (c: Colors) =>
       flex: 1,
       height: 52,
       borderRadius: 18,
-      backgroundColor: c.alert,
+      paddingHorizontal: 12,
       alignItems: 'center',
       justifyContent: 'center',
     },
     no: { backgroundColor: 'transparent', borderWidth: 1, borderColor: c.handle },
     noText: { fontFamily: fonts.semibold, fontSize: 17, color: c.text },
-    yesText: { fontFamily: fonts.semibold, fontSize: 17, color: c.onAlert },
+    yesText: { fontFamily: fonts.semibold, fontSize: 17 },
   });

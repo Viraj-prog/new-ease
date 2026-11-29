@@ -103,6 +103,9 @@ export function useFinishTrip(
       visible={warning !== null}
       title='Finish this trip?'
       message={warning ?? ''}
+      yesLabel='Finish trip'
+      noLabel='Keep driving'
+      tone='success'
       // Stays open while finishing, so Yes cannot be sent twice and a failure keeps its context.
       busy={finishing}
       onYes={() => void finish()}

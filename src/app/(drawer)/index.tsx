@@ -574,7 +574,9 @@ export default function HomeScreen() {
 
       <ConfirmDialog
         visible={confirmCancel}
-        title='Are you sure?'
+        title='Cancel this trip?'
+        yesLabel='Cancel trip'
+        noLabel='Keep trip'
         message={
           driver.passengers.length
             ? 'Accepted passengers will return to searching. This ride will move to History.'
