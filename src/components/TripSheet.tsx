@@ -138,8 +138,9 @@ export default function TripSheet(p: Props) {
 
         <View style={styles.row}>
           {r.status === 'pending' && (
-            <PressButton disabled={p.responding} style={[styles.button, { backgroundColor: colors.alert }]} onPress={p.onDecline}>
-              <Text style={[styles.buttonText, { color: colors.onAlert }]}>Decline</Text>
+            // Decline is a quiet text button beside the filled Accept, as on the Trip requests screen.
+            <PressButton ghost disabled={p.responding} style={styles.button} onPress={p.onDecline}>
+              <Text style={[styles.buttonText, { color: colors.alertText }]}>Decline</Text>
             </PressButton>
           )}
           <PressButton
