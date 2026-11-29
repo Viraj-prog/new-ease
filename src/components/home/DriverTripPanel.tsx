@@ -97,7 +97,7 @@ export default function DriverTripPanel(p: Props) {
             finishing={finishing}
           />
         }
-        stopList={<StopChecklist stops={driver.stops} />}
+        stopList={driver.stops.length ? <StopChecklist stops={driver.stops} /> : undefined}
         onFinish={allDone ? undefined : askFinish}
         onEndEarly={() => setConfirmEnd(true)}
         lifecycleActions={

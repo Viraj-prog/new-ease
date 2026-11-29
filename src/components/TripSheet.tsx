@@ -29,7 +29,8 @@ type Props = {
   onNotNow: () => void;
   inProgress: boolean;
   lifecycleActions: ReactNode;
-  // Trip under way: the stop to do next, and the list of all of them.
+  // Trip under way: the stop to do next, and the list of all of them (none when nobody is booked,
+  // and then the sheet shows the trip's start and end instead).
   nextStop?: ReactNode;
   stopList?: ReactNode;
   // Finish trip as a quiet link, while stops are still to do. Once they are done it moves into
@@ -71,8 +72,9 @@ export default function TripSheet(p: Props) {
       <View>
         {p.nextStop}
         <View style={styles.row}>{p.lifecycleActions}</View>
-        {p.stopList ?? null}
-        <View style={styles.tripEnds}>{stops}</View>
+        {/* The stop list already runs from the first pickup to the last drop-off: the start and end
+            are shown only when there are no stops. */}
+        {p.stopList ?? <View style={styles.tripEnds}>{stops}</View>}
         <View style={styles.links}>
           {p.onFinish && (
             <Pressable onPress={p.onFinish} hitSlop={8} accessibilityRole='button'>
