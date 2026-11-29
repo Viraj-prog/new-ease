@@ -9,7 +9,7 @@ import { bookedStops, loadStopProgress } from '@/lib/stopProgress';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import * as Linking from 'expo-linking';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 type Props = {
@@ -21,6 +21,8 @@ type Props = {
   departAt?: Date | string | null;
   // Taller buttons, to match the ones beside them in the Home trip sheet.
   large?: boolean;
+  // Under way, show only a quiet Resume: the Home sheet puts Finish trip elsewhere.
+  resumeOnly?: boolean;
   onChanged: (status: 'in_progress' | 'completed') => void;
 };
 
@@ -35,14 +37,67 @@ async function loadDirections(rideId: string, driverId: string, resuming: boolea
   return buildGoogleMapsLegs(trip.start, trip.destination, remaining, resuming)[0];
 }
 
-export default function TripLifecycleActions({ rideId, status, disabled, departAt, large, onChanged }: Props) {
+// Finishing a trip under way: asks first, saying how many passengers are not marked as dropped
+// off, then finishes it. Returns the function that asks and the dialog to render.
+export function useFinishTrip(
+  rideId: string,
+  status: RideStatus,
+  disabled: boolean | undefined,
+  onFinished: () => void,
+): { finishing: boolean; askFinish: () => void; finishDialog: ReactNode } {
+  const { session } = useAuth();
+  const userId = session?.user.id;
+  const notify = useNotify();
+  const [finishing, setFinishing] = useState(false);
+  // Asking to finish: how many booked passengers are not marked as dropped off.
+  const [unmarked, setUnmarked] = useState<number | null>(null);
+
+  async function finish() {
+    if (!userId || status !== 'in_progress' || finishing || disabled) return;
+    setFinishing(true);
+    try {
+      await finishTrip(rideId);
+      onFinished();
+      notify({ kind: 'success', title: 'Trip finished' });
+    } catch (error) {
+      notify({ kind: 'alert', title: 'Could not finish trip', subtitle: errText(error) });
+    } finally {
+      setFinishing(false);
+    }
+  }
+
+  async function askFinish() {
+    if (finishing || disabled) return;
+    // If the marks cannot be read, ask without the count.
+    const progress = await loadStopProgress(rideId).catch(() => []);
+    setUnmarked(progress.filter((p) => !p.droppedOffAt).length);
+  }
+
+  const finishDialog = (
+    <ConfirmDialog
+      visible={unmarked !== null}
+      title='Finish this trip?'
+      message={unmarked
+        ? `${unmarked === 1 ? '1 passenger is' : `${unmarked} passengers are`} not marked as dropped off. Finishing counts them as completed.`
+        : 'The ride will move to History.'}
+      onYes={() => {
+        setUnmarked(null);
+        void finish();
+      }}
+      onNo={() => setUnmarked(null)}
+    />
+  );
+
+  return { finishing, askFinish: () => void askFinish(), finishDialog };
+}
+
+export default function TripLifecycleActions({ rideId, status, disabled, departAt, large, resumeOnly, onChanged }: Props) {
   const { session } = useAuth();
   const userId = session?.user.id;
   const { colors } = useTheme();
   const notify = useNotify();
   const [busy, setBusy] = useState(false);
-  // Asking to finish: how many booked passengers are not marked as dropped off.
-  const [unmarked, setUnmarked] = useState<number | null>(null);
+  const { finishing, askFinish, finishDialog } = useFinishTrip(rideId, status, disabled, () => onChanged('completed'));
   // The clock, so Start trip unlocks by itself when the time comes.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -76,27 +131,7 @@ export default function TripLifecycleActions({ rideId, status, disabled, departA
     }
   }
 
-  async function finish() {
-    if (!userId || status !== 'in_progress' || busy || disabled) return;
-    setBusy(true);
-    try {
-      await finishTrip(rideId);
-      onChanged('completed');
-      notify({ kind: 'success', title: 'Trip finished' });
-    } catch (error) {
-      notify({ kind: 'alert', title: 'Could not finish trip', subtitle: errText(error) });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function confirmFinish() {
-    // If the marks cannot be read, ask without the count.
-    const progress = await loadStopProgress(rideId).catch(() => []);
-    setUnmarked(progress.filter((p) => !p.droppedOffAt).length);
-  }
-
-  const unavailable = busy || disabled || !userId;
+  const unavailable = busy || finishing || disabled || !userId;
   const button = [styles.button, large && styles.largeButton];
   if (status === 'scheduled') {
     return (
@@ -125,6 +160,20 @@ export default function TripLifecycleActions({ rideId, status, disabled, departA
   }
   if (status !== 'in_progress') return null;
 
+  // Resume reopens directions; the stop buttons stay the main action on the sheet.
+  if (resumeOnly) {
+    return (
+      <PressButton
+        ghost
+        disabled={unavailable}
+        style={[button, styles.outline, { borderColor: colors.handle }]}
+        onPress={() => void openDirections('resume')}
+      >
+        <Text style={[styles.label, { color: colors.text }]}>{busy ? 'Opening…' : 'Resume'}</Text>
+      </PressButton>
+    );
+  }
+
   return (
     <View style={styles.actions}>
       <View style={styles.row}>
@@ -138,23 +187,12 @@ export default function TripLifecycleActions({ rideId, status, disabled, departA
         <PressButton
           disabled={unavailable}
           style={[button, { backgroundColor: colors.success }]}
-          onPress={() => void confirmFinish()}
+          onPress={askFinish}
         >
           <Text style={[styles.label, { color: colors.onSuccess }]}>Finish trip</Text>
         </PressButton>
       </View>
-      <ConfirmDialog
-        visible={unmarked !== null}
-        title='Finish this trip?'
-        message={unmarked
-          ? `${unmarked === 1 ? '1 passenger is' : `${unmarked} passengers are`} not marked as dropped off. Finishing counts them as completed.`
-          : 'The ride will move to History.'}
-        onYes={() => {
-          setUnmarked(null);
-          void finish();
-        }}
-        onNo={() => setUnmarked(null)}
-      />
+      {finishDialog}
     </View>
   );
 }
@@ -164,6 +202,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8 },
   button: { flexGrow: 1, borderRadius: 22, minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
   largeButton: { minHeight: 54, borderRadius: 18 },
+  outline: { borderWidth: 1 },
   label: { fontFamily: fonts.semibold, fontSize: 15 },
   hint: { fontFamily: fonts.regular, fontSize: 12, textAlign: 'center' },
 });
