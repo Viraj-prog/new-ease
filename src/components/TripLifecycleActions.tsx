@@ -5,11 +5,11 @@ import { buildGoogleMapsLegs } from '@/lib/googleMapsRoute';
 import { useNotify } from '@/lib/notify';
 import { errText } from '@/lib/places';
 import { finishTrip, loadDriverTrip, startTrip, type RideStatus } from '@/lib/rides';
-import { bookedStops, loadStopProgress } from '@/lib/stopProgress';
+import { bookedStops, loadStopProgress, type StopProgress } from '@/lib/stopProgress';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import * as Linking from 'expo-linking';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 type Props = {
@@ -37,8 +37,26 @@ async function loadDirections(rideId: string, driverId: string, resuming: boolea
   return buildGoogleMapsLegs(trip.start, trip.destination, remaining, resuming)[0];
 }
 
-// Finishing a trip under way: asks first, saying how many passengers are not marked as dropped
-// off, then finishes it. Returns the function that asks and the dialog to render.
+// What finishing now would do to the passengers not marked yet. `null` when the marks could not
+// be read, so the driver is warned rather than told everyone is done.
+export function finishWarning(progress: StopProgress[] | null) {
+  if (!progress) {
+    return 'Could not check who is dropped off. Anyone not marked counts as completed.';
+  }
+  const waiting = progress.filter((p) => !p.pickedUpAt).length;
+  const inCar = progress.filter((p) => p.pickedUpAt && !p.droppedOffAt).length;
+  const people = (n: number) => (n === 1 ? '1 passenger' : `${n} passengers`);
+  const parts = [
+    waiting ? `${people(waiting)} ${waiting === 1 ? 'has' : 'have'} not been picked up` : '',
+    inCar ? `${people(inCar)} ${inCar === 1 ? 'is' : 'are'} still in your car` : '',
+  ].filter(Boolean);
+  if (!parts.length) return 'Everyone is dropped off. The ride will move to History.';
+  return `${parts.join(' and ')}. Finishing counts them as completed.`;
+}
+
+// Finishing a trip under way: asks first, saying who is not marked as dropped off, then finishes
+// it. Returns the function that asks and the dialog to render. `disabled` covers anything that
+// must settle first, such as a stop being marked.
 export function useFinishTrip(
   rideId: string,
   status: RideStatus,
@@ -49,17 +67,21 @@ export function useFinishTrip(
   const userId = session?.user.id;
   const notify = useNotify();
   const [finishing, setFinishing] = useState(false);
-  // Asking to finish: how many booked passengers are not marked as dropped off.
-  const [unmarked, setUnmarked] = useState<number | null>(null);
+  // The question on screen, once the marks are read.
+  const [warning, setWarning] = useState<string | null>(null);
+  // Reading the marks: a second tap meanwhile does nothing.
+  const checking = useRef(false);
 
   async function finish() {
-    if (!userId || status !== 'in_progress' || finishing || disabled) return;
+    if (!userId || status !== 'in_progress' || finishing) return;
     setFinishing(true);
     try {
       await finishTrip(rideId);
+      setWarning(null);
       onFinished();
       notify({ kind: 'success', title: 'Trip finished' });
     } catch (error) {
+      setWarning(null);
       notify({ kind: 'alert', title: 'Could not finish trip', subtitle: errText(error) });
     } finally {
       setFinishing(false);
@@ -67,24 +89,24 @@ export function useFinishTrip(
   }
 
   async function askFinish() {
-    if (finishing || disabled) return;
-    // If the marks cannot be read, ask without the count.
-    const progress = await loadStopProgress(rideId).catch(() => []);
-    setUnmarked(progress.filter((p) => !p.droppedOffAt).length);
+    if (finishing || disabled || checking.current || status !== 'in_progress') return;
+    checking.current = true;
+    try {
+      setWarning(finishWarning(await loadStopProgress(rideId).catch(() => null)));
+    } finally {
+      checking.current = false;
+    }
   }
 
   const finishDialog = (
     <ConfirmDialog
-      visible={unmarked !== null}
+      visible={warning !== null}
       title='Finish this trip?'
-      message={unmarked
-        ? `${unmarked === 1 ? '1 passenger is' : `${unmarked} passengers are`} not marked as dropped off. Finishing counts them as completed.`
-        : 'The ride will move to History.'}
-      onYes={() => {
-        setUnmarked(null);
-        void finish();
-      }}
-      onNo={() => setUnmarked(null)}
+      message={warning ?? ''}
+      // Stays open while finishing, so Yes cannot be sent twice and a failure keeps its context.
+      busy={finishing}
+      onYes={() => void finish()}
+      onNo={() => setWarning(null)}
     />
   );
 
