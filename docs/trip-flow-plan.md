@@ -1,6 +1,8 @@
 # Trip flow fixes: plan
 
-Agreed by Fortune on 2026-11-25. **Viraj: please read and agree before step 2 starts.**
+Agreed by Fortune on 2026-11-25. Steps 2 to 11 are done and pushed on `fixing-fn`, with database
+scripts `012` to `015` run. Step 12 (testing) is mostly done. Viraj's agreement (step 1) is still
+marked open.
 
 The problems below were found by reading the app code and the scripts in `supabase/`, not by
 testing every case. The live database may differ from those scripts.
@@ -60,7 +62,7 @@ come later.
 **C. Running a trip.** The app is not told when navigation ends; **Resume** reopens stops already
 visited; a started trip cannot be aborted.
 Fix: save Picked up / Dropped off / No show for each rider; open Maps with remaining stops; arrival
-prompt; **End trip early**.
+prompt; **End trip early** (now called **Cancel trip**).
 
 **D. Home and Pending.** Switching to Driving can replace the plan form with the active ride; Home
 shows only the earliest ride; Pending follows the role switch.
@@ -81,7 +83,7 @@ Home; show driving and riding trips together in Pending; make Back leave the rid
 | 8 | Overdue ride popup, including forgotten in-progress trips | new component, drawer layout | no | committed |
 | 9 | Refuse expired requests and acceptances | migration `012` | **yes** | committed; `012` run |
 | 10 | Stop progress, stop buttons, Resume and arrival prompt | migration `013`, lifecycle and Maps files | **yes** | committed; `013` run |
-| 11 | End trip early; correct History for each rider | migration `014`, lifecycle and History files | **yes** | committed; `014` run |
+| 11 | End trip early (now **Cancel trip**); correct History for each rider | migrations `014` and `015`, lifecycle and History files | **yes** | committed; `014` and `015` run |
 | 12 | Test every case with two accounts; then plan push notifications | none | later | mostly tested |
 
 ### Tested on 2026-11-25 (phone as rider, emulator as driver)

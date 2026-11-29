@@ -1,6 +1,18 @@
 # Ease: final app spec (instructions for Codex)
 
-**Status: v3, ready for Codex.** Matches branch `ui-changes` at commit `6c00baf` (after `new-features-fn` was merged in). **The current look and structure stay as they are** (one Home screen, the drawer Driver | Rider toggle); this spec only adds the missing functionality. Everything here is decided unless it is listed under "Out of scope for now". Start with Phase 0 only (section 9) and wait for the user before each later phase.
+**Status: built through phase 6 (2026-11-25).** This is the spec the app was built from, kept for its decisions and phase plan. For how the app works now, read `AGENTS.md`; for the later trip-flow fixes, read `docs/trip-flow-plan.md`. Phase 7 (cleanup) is partly done and phase 8 (push notifications) has not started.
+
+Where the built app differs from this spec:
+
+- The role toggle is **Driving | Riding** on the plan form, not in the drawer.
+- The drawer item is **Scheduled Trips**, for both roles. It has two tabs, **Pending** and **History**; there is no Completed tab and no separate Previous Trips screen.
+- The fare is stored on the offer (`ride_offers.fare`) as well as in `ride_requests.price`.
+- Searches expire 1 hour after their time, and the database refuses expired requests (`012`).
+- Drivers mark each stop (`013`). **Resume** opens Google Maps with the remaining stops only, and the app asks the driver to confirm a stop when they return to the app near it.
+- A driver who cancels a trip that has started cancels it for every rider not yet dropped off (`014`, `015`). Before the start, riders still go back to searching. Either way the rider only gets an in-app notice.
+- An overdue popup asks the driver about rides long past their time.
+
+The sections below are the original text.
 
 ---
 
@@ -26,7 +38,7 @@
 
 ---
 
-## 2. What the app looks like today (so you do not rediscover it)
+## 2. What the app looked like before this work (historical)
 
 - Expo SDK 57, Expo Router, routes in `src/app/`. `src/app/_layout.tsx` wraps everything in `ThemeProvider`, `AuthProvider` and `NotificationProvider`, loads the Inter fonts, and uses `Stack.Protected` to send logged-out users to `login` and logged-in users to the `(drawer)` group.
 - **Drawer screens** (`src/app/(drawer)/`): `index` (Home), `wallet` (a placeholder), `rides` (labelled **Trips**: the user's posted and booked rides, with cancel), `previous-trips` (finished rides, with a Redo action), `saved-trips` (Home, Work, School and other saved places), `profile`. There is no settings screen any more.
@@ -188,50 +200,51 @@ Do one phase at a time. After each phase, list the manual tests below for the us
 
 **Rule for every migration:** do not drop or change anything the currently shipped app code still uses until the phase that replaces that code.
 
-### Phase 0: schema check (no code changes)
+### Phase 0: schema check (no code changes) · done
 
 - Write a read-only SQL query that lists the real columns, constraints, triggers, functions and policies for `users`, `drivers`, `rides`, `ride_requests`. The user runs it in the Supabase SQL editor and pastes the result.
 - Include `saved_places` and `recent_places` in the query, and ask the user to confirm `saved_trips.sql` and `previous_trips.sql` were run.
 - Adjust sections 7 and 8 to the real schema and show the user what changed.
 - **Done when:** the user has pasted the output and approved the adjusted design.
 
-### Phase 1: Driver mode inputs and rides migration
+### Phase 1: Driver mode inputs and rides migration · done
 
 - Rides migration (next free number, see section 1): `pricePerKm`, `status`, `startedAt`, `completedAt`, `plan`, the overlap check replacing `guard_one_trip_per_day`.
 - Driver mode: extend the existing `PlanForm` and `DivergenceModal` with a **price per km** input (start, drop-off, max divergence distance, date and time with native pickers defaulting to now, price per km), and rename the submit to **Schedule Ride**. Remove the leftover Extra Drive code.
 - **Test:** in Driver mode, schedule a ride with a price. It is saved with status `scheduled`. A second non-overlapping ride on the same day works. An overlapping ride is rejected with a clear message.
 
-### Phase 2: Passenger mode search and fare
+### Phase 2: Passenger mode search and fare · done
 
 - The existing `PlanForm` (start, destination, date and time defaulting to now), Search, and the driver list (same day only, sorted by departure-time closeness, with the fare; the best-match card is the closest in time). Save `directKm` and `directMin` on the request (needs a small migration in this phase, using the next free number).
 - **Test:** the list shows only same-day rides, closest time first, with a fare. The passenger's own rides are excluded. Requesting a ride works.
 
-### Phase 3: Scheduled Rides and history
+### Phase 3: Scheduled Rides and history · done (as Scheduled Trips)
 
 - Rename the drawer item **Trips** to **Scheduled Rides** for drivers, with tabs Pending, Completed, History (see section 3). Passengers see their booked rides and history on the same screen. Ask the user whether to keep the separate **Previous Trips** item once Completed exists.
 - **Test:** a cancelled ride appears only under History. A finished ride appears under Completed and History. Pending shows scheduled and in-progress rides.
 
-### Phase 4: requests and multi-accept (offers migration)
+### Phase 4: requests and multi-accept (offers migration) · done
 
 - Offers migration (next free number): `ride_offers`, request changes, the new functions and policies (section 7).
 - **View requests** page per ride. Drivers see requests sent to them and nearby searching passengers (as "A passenger" until they have requested that driver).
 - **Test:** two passengers request one ride and the driver accepts both. One passenger requests two drivers, driver A accepts, and driver B's request closes and the passenger disappears from B's list. A driver can accept a searching passenger directly. A driver cancelling a ride sends its accepted passengers back to searching with a notice.
 
-### Phase 5: pickup plan
+### Phase 5: pickup plan · done
 
 - Section 8. Recompute the plan on every accept. Re-check the remaining requests after each accept. Show each request's fare and extra kilometres.
 - **Test:** with three passengers, every pickup comes before its drop-off and no passenger's ride exceeds 1.5 times their direct time. A request that would break that disappears from the list. If an accepted passenger cancels, opening the ride recomputes the plan.
 
-### Phase 6: Start trip and Finish trip
+### Phase 6: Start trip and Finish trip · done
 
 - Section 4, Start trip. Google Maps hand-off with stops in plan order, replacing the `TripNavigation` sample screen. Status changes to `in_progress`, then `completed` on Finish.
 - **Test:** Start trip opens Google Maps with the right stops in order. A ride with more stops than Google Maps allows is handled without crashing.
 
-### Phase 7: cleanup
+### Phase 7: cleanup · partly done
 
+- Done so far: the old one-trip-per-day trigger and the one-argument `accept_request` are gone, the earlier branch's extra `ride_requests` columns were removed (`011`), and the sample `TripNavigation` screen was deleted. Still to drop: `occupied`, `requestorId`, `maxExtraKm`, `selectedRideId`, `needsApproval`, and the code that still writes them.
 - A final migration that drops unused columns and old functions (`occupied`, `requestorId`, `maxExtraKm`, `selectedRideId`, `needsApproval`, old triggers). Remove dead code. `npx expo lint` and `npx tsc --noEmit` pass. Run the full test list from every phase again.
 
-### Phase 8: push notifications
+### Phase 8: push notifications · not started
 
 - Notify: the driver when a passenger requests their ride or cancels a booking; the passenger when their request is accepted, when the driver cancels, and when the trip starts.
 - Read the current Expo push-notification docs for this SDK first (see `AGENTS.md`). Do not assume Expo Go supports it. It needs the development build.
