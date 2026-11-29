@@ -121,15 +121,15 @@ export default function RidesScreen() {
             onPress: () => router.push({ pathname: '/ride-requests', params: { rideId: r.rideId } }),
           },
           ...(r.status === 'scheduled' ? [{
-            label: 'Cancel ride',
+            label: 'Cancel trip',
             kind: 'danger' as const,
             onPress: () => setConfirm({
-              title: 'Cancel this ride?',
-              yes: 'Cancel ride',
-              no: 'Keep ride',
+              title: 'Cancel this trip?',
+              yes: 'Cancel trip',
+              no: 'Keep trip',
               message: r.passengers.length
-                ? 'Accepted passengers will return to searching. This ride will move to History.'
-                : 'This ride will move to History and any pending offers will close.',
+                ? 'Accepted passengers will return to searching. This trip will move to History.'
+                : 'This trip will move to History and any pending offers will close.',
               run: () => cancelPosted(r.rideId),
             }),
           }] : []),
@@ -170,12 +170,12 @@ export default function RidesScreen() {
             }),
           },
           ...(ride.rideStatus === 'scheduled' ? [{
-            label: 'Cancel ride',
+            label: 'Cancel trip',
             kind: 'danger' as const,
             onPress: () => setConfirm({
-              title: 'Cancel this ride?',
-              yes: 'Cancel ride',
-              no: 'Keep ride',
+              title: 'Cancel this trip?',
+              yes: 'Cancel trip',
+              no: 'Keep trip',
               message: accepted
                 ? 'Your driver will no longer have you booked.'
                 : 'This withdraws your request from every driver you sent it to.',
@@ -249,7 +249,7 @@ export default function RidesScreen() {
               history.length > 0 ? (
                 <TripHistory trips={history} onRedo={redo} onFindAnother={findAnother} />
               ) : !error && (
-                <Text style={styles.empty}>Finished and cancelled rides will show up here.</Text>
+                <Text style={styles.empty}>Finished and cancelled trips will show up here.</Text>
               )
             ) : pending.length > 0 ? (
               <View style={styles.list}>{pending.map((item) => item.card)}</View>

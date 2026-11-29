@@ -104,8 +104,8 @@ by itself.
   to `login` (with `signup`, `welcome`, `forgot-password` and `reset-password`) and signed-in users
   to the `(drawer)` group.
 - The drawer shows **Home**, **Delivery**, **Scheduled Trips**, **Saved Trips** and **Profile**.
-  `wallet.tsx` is a placeholder screen that is not in the drawer. `ride-requests.tsx` (**Ride
-  requests**) opens from a driver's ride in Scheduled Trips.
+  `wallet.tsx` is a placeholder screen that is not in the drawer. `ride-requests.tsx` (**Trip
+  requests**) opens from a driver's trip in Scheduled Trips.
 - **Home** (`(drawer)/index.tsx`) serves both roles over a full-screen map with a bottom sheet:
   recent and saved trips, the plan form, the route preview, the driver list for riders, and the
   driver's own trip (`components/home/DriverTripPanel.tsx`).

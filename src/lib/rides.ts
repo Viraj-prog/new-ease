@@ -127,7 +127,7 @@ export async function postTrip(args: {
     .select('rideId')
     .single();
   if (error) throw error;
-  if (!isUuid(data?.rideId)) throw new Error('The scheduled ride did not return a valid ID.');
+  if (!isUuid(data?.rideId)) throw new Error('The scheduled trip did not return a valid ID.');
 
   return {
     rideId: data.rideId,
@@ -332,7 +332,7 @@ type PlannedAcceptance =
   | { kind: 'blocked' | 'retry'; message: string };
 
 const acceptingRides = new Set<string>();
-const tooLong = 'Accepting this passenger would make another passenger’s ride too long.';
+const tooLong = 'Accepting this passenger would make another passenger’s trip too long.';
 
 function loadPlanningRequest(requestId: string) {
   return supabase.from('ride_requests').select(planningFields).eq('id', requestId).maybeSingle();
@@ -498,7 +498,7 @@ export async function loadDriverRideState(trip: Trip, driverId: string): Promise
 
 export async function startTrip(driverId: string, rideId: string) {
   const trip = await loadDriverTrip(rideId, driverId);
-  if (!trip) throw new Error('This scheduled ride is no longer available.');
+  if (!trip) throw new Error('This scheduled trip is no longer available.');
   if (trip.status === 'in_progress') return;
 
   const accepted = await loadAcceptedPlanningRequests(rideId);
@@ -521,7 +521,7 @@ export function requestEstimateKey(state: DriverRideState, request: Req) {
 }
 
 export async function estimateDriverRequest(state: DriverRideState, request: Req): Promise<CandidateEstimate> {
-  if (state.trip.status !== 'scheduled') return { kind: 'blocked', message: 'This ride has already started.' };
+  if (state.trip.status !== 'scheduled') return { kind: 'blocked', message: 'This trip has already started.' };
   const result = await planRide(state.trip, [...state.accepted, request.planning]);
   if (result.kind !== 'planned') return result;
   return {
@@ -535,10 +535,10 @@ export async function acceptPlannedRequest(
   driverId: string, rideId: string, requestId: string,
 ): Promise<PlannedAcceptance> {
   if (![driverId, rideId, requestId].every(isUuid)) {
-    return { kind: 'blocked', message: 'This ride or passenger request is no longer available.' };
+    return { kind: 'blocked', message: 'This trip or passenger request is no longer available.' };
   }
   if (acceptingRides.has(rideId)) {
-    return { kind: 'blocked', message: 'An acceptance is already in progress for this ride.' };
+    return { kind: 'blocked', message: 'An acceptance is already in progress for this trip.' };
   }
   acceptingRides.add(rideId);
   try {
@@ -549,7 +549,7 @@ export async function acceptPlannedRequest(
     ]);
     if (candidate.error) throw candidate.error;
     if (!trip || trip.status !== 'scheduled' || !candidate.data) {
-      return { kind: 'blocked', message: 'This ride or passenger request is no longer available.' };
+      return { kind: 'blocked', message: 'This trip or passenger request is no longer available.' };
     }
     if (accepted.some(({ id }) => id === requestId)) return { kind: 'accepted', trip };
     if (candidate.data.status === 'accepted') {

@@ -23,7 +23,7 @@ Differences that exist today. Settle each one when its screen is next changed:
 
 | Difference | Where |
 | --- | --- |
-| **Preview Route** is a pill; **Schedule Ride**, **Find driver** and popup buttons have squarer corners | plan page, route preview, popups |
+| **Preview Route** is a pill; **Schedule Trip**, **Find driver** and popup buttons have squarer corners | plan page, route preview, popups |
 | **Preview Route** has white text in light mode; other blue buttons have dark text | same |
 | History rows and folder headings have no press effect; other buttons ripple | whole app |
 | Pending uses the older ride card; History uses the new rows | Scheduled Trips |
@@ -100,7 +100,7 @@ Worked:
 - Finishing with a passenger not marked dropped off: warning, then Completed for the rider.
 - The rider cancelling a booking; the driver cancelling before the start, after it, and after a
   drop-off.
-- Overdue popup: **Start trip**, **Cancel ride** and **Finish trip**.
+- Overdue popup: **Start trip**, **Cancel trip** and **Finish trip**.
 - The database refusing a request sent from an expired search.
 
 Changed or fixed while testing: a driver cancelling only notifies the rider; the arrival prompt

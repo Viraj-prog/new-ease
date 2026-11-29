@@ -182,7 +182,7 @@ export function planPickupOrder(
   if (times.length !== points.length || times.some((row) =>
     row.length !== points.length || row.some((leg) => leg !== null && (!Number.isFinite(leg) || leg < 0)),
   )) {
-    return { kind: 'error', message: 'The driving time matrix does not match the ride stops.' };
+    return { kind: 'error', message: 'The driving time matrix does not match the trip stops.' };
   }
 
   const exact = passengers.length <= EXACT_PASSENGER_LIMIT;

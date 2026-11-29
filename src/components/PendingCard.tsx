@@ -111,7 +111,7 @@ export default function PendingCard(p: Props) {
       style={styles.card}
       onPress={p.onPress}
       accessibilityRole='button'
-      accessibilityLabel={`${status.label} ride to ${p.title}${p.when ? `, ${p.when}` : ''}`}
+      accessibilityLabel={`${status.label} trip to ${p.title}${p.when ? `, ${p.when}` : ''}`}
     >
       {body}
     </PressButton>

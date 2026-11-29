@@ -123,7 +123,7 @@ export default function DriverTripPanel(p: Props) {
         noLabel='Keep trip'
         message={driver.passengers.length
           ? 'Passengers waiting or in your car will be cancelled and told. Anyone already dropped off stays completed.'
-          : 'This ride will move to History.'}
+          : 'This trip will move to History.'}
         busy={ending}
         onYes={endEarly}
         onNo={() => setConfirmEnd(false)}

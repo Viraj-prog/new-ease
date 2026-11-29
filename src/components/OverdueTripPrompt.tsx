@@ -61,7 +61,7 @@ export default function OverdueTripPrompt({ userId }: { userId: string | undefin
     try {
       await cancelPostedRide(ride.rideId);
       later();
-      notify({ kind: 'success', title: 'Ride cancelled' });
+      notify({ kind: 'success', title: 'Trip cancelled' });
     } catch (e) {
       console.error(e);
       later();
@@ -79,11 +79,11 @@ export default function OverdueTripPrompt({ userId }: { userId: string | undefin
 
   return (
     <PopupShell visible onClose={cancelling ? undefined : later} tapOutside={false} style={styles.card}>
-      <Text style={styles.title}>{started ? 'Still driving?' : 'Ride not started'}</Text>
+      <Text style={styles.title}>{started ? 'Still driving?' : 'Trip not started'}</Text>
       <Text style={styles.message}>
         {started
-          ? `Your ride to ${ride.destination} from ${when} is still under way. Finish it if you have arrived.`
-          : `Your ride to ${ride.destination} was set for ${when}. Start it, or cancel it so riders can find another driver.`}
+          ? `Your trip to ${ride.destination} from ${when} is still under way. Finish it if you have arrived.`
+          : `Your trip to ${ride.destination} was set for ${when}. Start it, or cancel it so riders can find another driver.`}
       </Text>
       <View style={styles.actions}>
         <TripLifecycleActions
@@ -100,7 +100,7 @@ export default function OverdueTripPrompt({ userId }: { userId: string | undefin
         <PressButton style={styles.cancel} onPress={cancel} disabled={cancelling}>
           {cancelling
             ? <ActivityIndicator color={colors.onAlert} />
-            : <Text style={styles.cancelText}>Cancel ride</Text>}
+            : <Text style={styles.cancelText}>Cancel trip</Text>}
         </PressButton>
       )}
       <PressButton ghost style={styles.later} onPress={later} disabled={cancelling}>

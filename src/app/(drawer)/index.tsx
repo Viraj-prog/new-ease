@@ -511,7 +511,7 @@ export default function HomeScreen() {
                     pricePerKm={driverMode ? pricePerKm : undefined}
                     onMaxDivergence={driverMode ? () => setEditing('mdd') : undefined}
                     onPrice={driverMode ? () => setEditing('price') : undefined}
-                    submitLabel={driverMode ? 'Schedule Ride' : 'Find driver'}
+                    submitLabel={driverMode ? 'Schedule Trip' : 'Find driver'}
                     onSubmit={driverMode ? onPost : onFind}
                     loading={driverMode ? driver.loading : passenger.loading}
                   />
@@ -574,7 +574,7 @@ export default function HomeScreen() {
       {/* Passenger: spinner while waiting for the driver, then accepted or declined. */}
       {/* Looking for drivers after Find driver. */}
       <LoadingPopup visible={quickLoading} title='Getting Trip Ready' />
-      <LoadingPopup visible={driverMode && driver.loading} title='Scheduling Ride' />
+      <LoadingPopup visible={driverMode && driver.loading} title='Scheduling Trip' />
 
       <LoadingPopup
         visible={passenger.loading && !driverMode}
@@ -590,8 +590,8 @@ export default function HomeScreen() {
         noLabel='Keep trip'
         message={
           driver.passengers.length
-            ? 'Accepted passengers will return to searching. This ride will move to History.'
-            : 'This ride will move to History and any pending offers will close.'
+            ? 'Accepted passengers will return to searching. This trip will move to History.'
+            : 'This trip will move to History and any pending offers will close.'
         }
         busy={cancelling}
         onYes={cancelTrip}

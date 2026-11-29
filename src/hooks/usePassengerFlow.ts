@@ -101,7 +101,7 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
       const saved = await loadOpenPassengerRequest(id, userId);
       if (!saved || !saved.departAt ||
           ![saved.pickupLat, saved.pickupLng, saved.dropoffLat, saved.dropoffLng].every(Number.isFinite)) {
-        setMsg('This request can no longer be reopened. Start a new search to find a ride.');
+        setMsg('This request can no longer be reopened. Start a new search to find a driver.');
         return 'error';
       }
       const from = { lat: saved.pickupLat, lng: saved.pickupLng };

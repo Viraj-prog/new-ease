@@ -87,7 +87,7 @@ function riderEvent(was: OfferState | undefined, now: OfferState): TripEvent | n
   if (now.byDriver && !was?.byDriver) {
     // Cancelled after it started: the trip is over. Before that, the search opens again.
     if (now.endedEarly) {
-      return event('alert', 'Your driver cancelled the trip', `Your ride to ${now.destination} was cancelled.`, 0);
+      return event('alert', 'Your driver cancelled the trip', `Your trip to ${now.destination} was cancelled.`, 0);
     }
     return event('alert', 'Your driver cancelled', 'Find another driver in Scheduled Trips.', 0);
   }
@@ -96,15 +96,15 @@ function riderEvent(was: OfferState | undefined, now: OfferState): TripEvent | n
       return event('success', 'Trip Successfully Booked!', '{name} will pick you up soon', 2);
     }
     if (now.ride === 'completed' && was.ride !== 'completed') {
-      return event('success', 'Your ride is finished', `Trip to ${now.destination}`, 3);
+      return event('success', 'Your trip is finished', `Trip to ${now.destination}`, 3);
     }
     if (now.ride === 'in_progress' && was.ride !== 'in_progress') {
-      return event('success', 'Your ride has started', '{name} started the trip', 1);
+      return event('success', 'Your trip has started', '{name} started the trip', 1);
     }
   }
   if (now.offer === 'declined' && was?.offer === 'pending') {
     return now.ride === 'cancelled'
-      ? event('alert', 'A ride you asked for was cancelled', `Trip to ${now.destination}`, 1)
+      ? event('alert', 'A trip you asked for was cancelled', `Trip to ${now.destination}`, 1)
       : event('alert', '{name} can’t take your request', 'Your search is still in Scheduled Trips.', 1);
   }
   return null;
@@ -118,7 +118,7 @@ function driverEvent(was: OfferState | undefined, now: OfferState): TripEvent | 
   if (!live) return null;
 
   if (now.offer === 'pending' && was?.offer !== 'pending') {
-    return event('success', 'New ride request', `{name} wants to join your trip to ${now.destination}`, 1);
+    return event('success', 'New trip request', `{name} wants to join your trip to ${now.destination}`, 1);
   }
   if (now.offer === 'cancelled' && !now.byDriver && !now.noShow) {
     if (was?.offer === 'accepted') {

@@ -55,7 +55,7 @@ export default function RideRequestsScreen() {
     const revision = ++loadRevision.current;
     try {
       const trip = rideId && userId ? await loadDriverTrip(rideId, userId) : null;
-      if (!trip || !userId) throw new Error('This scheduled ride is no longer available.');
+      if (!trip || !userId) throw new Error('This scheduled trip is no longer available.');
       const next = await loadDriverRideState(trip, userId);
       if (revision !== loadRevision.current) return;
       setRideState(next);
@@ -110,7 +110,7 @@ export default function RideRequestsScreen() {
   }
 
   const groups = [
-    { label: 'Requests for this ride', status: 'pending', empty: 'No pending requests.' },
+    { label: 'Requests for this trip', status: 'pending', empty: 'No pending requests.' },
     { label: 'Nearby riders', status: 'open', empty: 'No nearby riders are searching.' },
     { label: 'Accepted passengers', status: 'accepted', empty: 'No passengers accepted yet.' },
   ];
@@ -122,7 +122,7 @@ export default function RideRequestsScreen() {
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 72, paddingBottom: insets.bottom + 24 }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
-        <Text style={styles.title}>Ride requests</Text>
+        <Text style={styles.title}>Trip requests</Text>
         {loading && <ActivityIndicator color={colors.brand} />}
         {!!error && <InlineNotice message={error} />}
         {current?.planError && <InlineNotice message={current.planError} onRetry={() => void reload()} />}

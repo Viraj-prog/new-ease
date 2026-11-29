@@ -87,7 +87,7 @@ export default function SignUpScreen() {
       />
       <Field
         label='Email'
-        info='Used to log in and to contact you about rides.'
+        info='Used to log in and to contact you about trips.'
         placeholder='example@ease.com'
         autoCapitalize='none'
         autoComplete='email'

@@ -6,7 +6,7 @@ const MAPS_DIRECTIONS = 'https://www.google.com/maps/dir/';
 
 function coordinate({ lat, lng }: Pt) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-    throw new Error('This ride has an invalid navigation stop.');
+    throw new Error('This trip has an invalid navigation stop.');
   }
   return `${lat.toFixed(6)},${lng.toFixed(6)}`;
 }

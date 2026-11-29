@@ -88,7 +88,7 @@ export function useDriverFlow(userId: string | undefined, active = true) {
     } catch (e) {
       console.error(e);
       const overlap = (e as { code?: string } | null)?.code === '23P01';
-      setMsg(overlap ? 'This ride overlaps another scheduled ride. Choose a different departure time.' : errText(e));
+      setMsg(overlap ? 'This trip overlaps another scheduled trip. Choose a different departure time.' : errText(e));
       return false;
     } finally {
       setLoading(false);

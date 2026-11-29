@@ -50,7 +50,7 @@ export function finishWarning(progress: StopProgress[] | null) {
     waiting ? `${people(waiting)} ${waiting === 1 ? 'has' : 'have'} not been picked up` : '',
     inCar ? `${people(inCar)} ${inCar === 1 ? 'is' : 'are'} still in your car` : '',
   ].filter(Boolean);
-  if (!parts.length) return 'Everyone is dropped off. The ride will move to History.';
+  if (!parts.length) return 'Everyone is dropped off. The trip will move to History.';
   return `${parts.join(' and ')}. Finishing counts them as completed.`;
 }
 

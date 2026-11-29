@@ -43,7 +43,7 @@ type Props = {
 
 // Which title the map chip above the sheet should show for the current state.
 export function tripTitle(request: Req | null, passengerCount: number) {
-  if (request) return 'Ride request';
+  if (request) return 'Trip request';
   if (passengerCount > 1) return `${passengerCount} passengers booked`;
   return passengerCount ? 'Passenger booked' : 'Trip posted';
 }
@@ -103,7 +103,7 @@ export default function TripSheet(p: Props) {
         )}
       </View>
       <Pressable onPress={p.onScheduleAnother} hitSlop={8}>
-        <Text style={styles.link}>Schedule another ride</Text>
+        <Text style={styles.link}>Schedule another trip</Text>
       </Pressable>
     </View>
   );
