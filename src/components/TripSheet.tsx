@@ -153,7 +153,7 @@ export default function TripSheet(p: Props) {
         <Pressable onPress={p.onNotNow} hitSlop={8}>
           <Text style={styles.link}>Not now</Text>
         </Pressable>
-        {startCancel}
+        {/* Start and Cancel come back once the request is answered or put aside with Not now. */}
       </View>
     );
   }
