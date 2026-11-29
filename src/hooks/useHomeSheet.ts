@@ -9,11 +9,23 @@ const TRIP_FRACTION = 0.46;
 export const SNAP = { MID: 1, TRIP: 2, FULL: 3 };
 // Height of the sheet's drag handle, above its content.
 const HANDLE_HEIGHT = 24;
+// The home sheet grows to show all of its rows, but never past this share of the screen.
+const HOME_MAX_FRACTION = 0.6;
+
+type Options = {
+  windowHeight: number;
+  bottomInset: number;
+  // A driver's route preview is on screen.
+  showPreview: boolean;
+  // The recent and saved trips are on screen (nothing is being planned).
+  showHome: boolean;
+};
 
 // How tall the Home sheet can be and how the things floating on its edge follow it.
-export function useHomeSheet(windowHeight: number, bottomInset: number, showPreview: boolean) {
-  // How tall the preview's contents are, measured once they are on screen.
+export function useHomeSheet({ windowHeight, bottomInset, showPreview, showHome }: Options) {
+  // How tall the preview's and the home view's contents are, measured once they are on screen.
   const [previewHeight, setPreviewHeight] = useState(0);
+  const [homeHeight, setHomeHeight] = useState(0);
 
   // Critically damped so releasing the sheet settles without bouncing.
   const animationConfigs = useBottomSheetSpringConfigs({
@@ -33,6 +45,14 @@ export function useHomeSheet(windowHeight: number, bottomInset: number, showPrev
     transform: [{ translateY: sheetPosition.get() }],
   }));
 
+  // The home sheet must show its last row (the saved trips' labels) above the gesture bar, so on
+  // smaller phones or with larger text it rises above the usual height.
+  const midDefault = windowHeight * MID_FRACTION;
+  const homeNeeds = showHome && homeHeight
+    ? Math.min(homeHeight + HANDLE_HEIGHT + bottomInset + 12, windowHeight * HOME_MAX_FRACTION)
+    : 0;
+  const midHeight = Math.ceil(Math.max(midDefault, homeNeeds));
+
   // A driver's route preview has an extra row, so on some phones it needs more than the usual trip
   // height to keep its main button on screen.
   const tripHeight = windowHeight * TRIP_FRACTION;
@@ -40,15 +60,19 @@ export function useHomeSheet(windowHeight: number, bottomInset: number, showPrev
     ? Math.min(previewHeight + HANDLE_HEIGHT + bottomInset + 12, windowHeight * 0.9)
     : 0;
   const tallPreview = previewNeeds > tripHeight ? Math.ceil(previewNeeds) : null;
+
   const snapPoints = useMemo(
-    () => ['23%', `${MID_FRACTION * 100}%`, tallPreview ?? `${TRIP_FRACTION * 100}%`, '94%'],
-    [tallPreview],
+    () => ['23%', midHeight, tallPreview ?? `${TRIP_FRACTION * 100}%`, '94%'],
+    [midHeight, tallPreview],
   );
 
   return {
     animationConfigs, sheetPosition, pillStyle, noticeStyle, snapPoints,
     // The height of the sheet when it shows a trip or a route.
     raisedHeight: tallPreview ?? tripHeight,
+    // The height of the sheet at its usual resting place.
+    midHeight,
     setPreviewHeight,
+    setHomeHeight,
   };
 }

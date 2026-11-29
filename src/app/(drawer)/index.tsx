@@ -16,7 +16,7 @@ import RoutePreview from '@/components/RoutePreview';
 import SearchPill from '@/components/SearchPill';
 import { tripTitle } from '@/components/TripSheet';
 import { useDriverFlow } from '@/hooks/useDriverFlow';
-import { MID_FRACTION, SNAP, useHomeSheet } from '@/hooks/useHomeSheet';
+import { SNAP, useHomeSheet } from '@/hooks/useHomeSheet';
 import { usePassengerFlow } from '@/hooks/usePassengerFlow';
 import { usePassengerResults } from '@/hooks/usePassengerResults';
 import { useRoleSwitch } from '@/hooks/useRoleSwitch';
@@ -265,8 +265,14 @@ export default function HomeScreen() {
   const showPlan = view === 'plan' || showTrip || active || showPreview;
 
   const {
-    animationConfigs, sheetPosition, pillStyle, noticeStyle, snapPoints, raisedHeight, setPreviewHeight,
-  } = useHomeSheet(windowHeight, insets.bottom, showPreview);
+    animationConfigs, sheetPosition, pillStyle, noticeStyle, snapPoints, raisedHeight, midHeight,
+    setPreviewHeight, setHomeHeight,
+  } = useHomeSheet({
+    windowHeight,
+    bottomInset: insets.bottom,
+    showPreview,
+    showHome: !showPlan,
+  });
 
   // Back from the driver list returns to the route preview.
   const { setChosenId, setListOpen, reopened } = results;
@@ -402,7 +408,7 @@ export default function HomeScreen() {
         padding={{
           top: insets.top + 90,
           right: 40,
-          bottom: (showTrip || showPreview ? raisedHeight : windowHeight * MID_FRACTION) + 20,
+          bottom: (showTrip || showPreview ? raisedHeight : midHeight) + 20,
           left: 40,
         }}
       />
@@ -455,18 +461,21 @@ export default function HomeScreen() {
             handleIndicatorStyle={[styles.handle, !showPlan && styles.handleHidden]}
           >
             <BottomSheetScrollView
-              contentContainerStyle={[styles.sheetContent, !showPlan && styles.homeContent]}
+              contentContainerStyle={styles.sheetContent}
               keyboardShouldPersistTaps='handled'
             >
               {!showPlan ? (
-                <HomeSheetContent
-                  activeTrip={tripCard}
-                  recent={places.recent}
-                  saved={places.saved}
-                  onPickRecent={onPickRecentTrip}
-                  onPickSaved={onPickRecentTrip}
-                  onUnsetSaved={onUnsetSaved}
-                />
+                // Measured so the sheet can rest tall enough to show every row above the gesture bar.
+                <View style={styles.homeContent} onLayout={(e) => setHomeHeight(e.nativeEvent.layout.height)}>
+                  <HomeSheetContent
+                    activeTrip={tripCard}
+                    recent={places.recent}
+                    saved={places.saved}
+                    onPickRecent={onPickRecentTrip}
+                    onPickSaved={onPickRecentTrip}
+                    onUnsetSaved={onUnsetSaved}
+                  />
+                </View>
               ) : showTrip && driver.trip ? (
                 <DriverTripPanel
                   driver={driver}
