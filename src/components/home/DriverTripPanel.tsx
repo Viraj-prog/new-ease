@@ -35,7 +35,13 @@ export default function DriverTripPanel(p: Props) {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [ending, setEnding] = useState(false);
   const busy = driver.responding || p.cancelling;
-  const { finishing, askFinish, finishDialog } = useFinishTrip(trip.rideId, trip.status, busy, p.onFinished);
+  // Not while a stop is being saved: the warning would count it as not marked.
+  const { finishing, askFinish, finishDialog } = useFinishTrip(
+    trip.rideId,
+    trip.status,
+    busy || !!driver.marking,
+    p.onFinished,
+  );
   // Every booked stop is marked (or nobody is booked): Finish trip becomes the main button.
   const allDone = driver.stops.every((s) => s.done);
 
