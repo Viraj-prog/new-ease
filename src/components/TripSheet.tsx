@@ -152,7 +152,7 @@ export default function TripSheet(p: Props) {
           </PressButton>
         </View>
         <Pressable onPress={p.onNotNow} hitSlop={8}>
-          <Text style={styles.link}>Not now</Text>
+          <Text style={[styles.link, styles.quietLink]}>Not now</Text>
         </Pressable>
         {/* Start and Cancel come back once the request is answered or put aside with Not now. */}
       </View>
@@ -228,6 +228,8 @@ const makeStyles = (c: Colors) =>
       textAlign: 'center',
       marginTop: 14,
     },
+    // Not now puts a request aside without answering it, so it is the quietest choice.
+    quietLink: { color: c.textSecondary },
     personCard: {
       flexDirection: 'row',
       alignItems: 'center',

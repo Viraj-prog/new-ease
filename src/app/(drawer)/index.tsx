@@ -375,11 +375,16 @@ export default function HomeScreen() {
   }
 
   const inProgress = driver.trip?.status === 'in_progress';
+  // The trip as it would be with the passenger in the popup, once their route has been checked.
+  const popupEstimate = driver.popupEstimate;
   const map = homeMapContent({
     shownTrip: showTrip ? driver.trip : null,
     trip: showTrip ? driver.trip : null,
     preview: previewNow,
     requestMarkers: driver.markers,
+    detour: driver.popup && popupEstimate?.kind === 'available'
+      ? { requestId: driver.popup.id, route: popupEstimate.route, stops: popupEstimate.stops }
+      : null,
     pickup: passenger.pickup,
     dropoff: passenger.dropoff,
     colors,
@@ -404,6 +409,7 @@ export default function HomeScreen() {
     <GestureHandlerRootView style={styles.container}>
       <InteractiveMap
         route={map.route}
+        altRoute={map.altRoute}
         markers={map.markers}
         plannedStops={(showTrip ? driver.liveStops : undefined) ?? map.plannedStops}
         // Fit the route into the map area left visible above the sheet.

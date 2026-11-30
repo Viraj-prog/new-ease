@@ -1,8 +1,12 @@
 import type { MapMarker } from '@/components/map';
 import type { Preview } from '@/hooks/useRoutePreview';
 import type { Pt } from '@/lib/geo';
+import type { PickupStop } from '@/lib/pickupPlanner';
 import type { Trip } from '@/lib/rides';
 import type { Colors } from '@/styles/theme';
+
+// The trip as it would be with the passenger in the request popup.
+export type Detour = { requestId: string; route: Pt[]; stops: PickupStop[] };
 
 type Input = {
   // The driver's trip, when it is what the sheet is showing.
@@ -11,6 +15,8 @@ type Input = {
   trip: Trip | null;
   preview: Preview | null;
   requestMarkers: MapMarker[];
+  // Set while a request popup is open and its route has been checked.
+  detour?: Detour | null;
   pickup: Pt | null;
   dropoff: Pt | null;
   colors: Colors;
@@ -21,6 +27,7 @@ export function homeMapContent(input: Input) {
   const { shownTrip, preview, colors } = input;
   const plan = shownTrip?.plan ?? null;
   const route = preview?.route ?? plan?.points ?? input.trip?.route ?? [];
+  const detour = shownTrip ? input.detour ?? null : null;
 
   let markers: MapMarker[];
   if (shownTrip) {
@@ -32,7 +39,9 @@ export function homeMapContent(input: Input) {
           { id: 'trip-end', point: route[route.length - 1], color: colors.alert },
         ]
       : [];
-    markers = [...ends, ...input.requestMarkers.map((m) => ({ ...m, color: colors.brand }))];
+    // While a request is open, its rider shows as numbered stops on the detour instead of a dot.
+    const waiting = input.requestMarkers.filter((m) => m.id !== detour?.requestId);
+    markers = [...ends, ...waiting.map((m) => ({ ...m, color: colors.brand }))];
   } else if (preview) {
     markers = [
       { id: 'start', point: preview.start, color: colors.brand },
@@ -45,5 +54,11 @@ export function homeMapContent(input: Input) {
     ];
   }
 
-  return { route, markers, plannedStops: plan?.stops };
+  return {
+    route,
+    markers,
+    // The detour is drawn dashed over the faded route, with every stop numbered in its new order.
+    altRoute: detour?.route,
+    plannedStops: detour?.stops ?? plan?.stops,
+  };
 }
