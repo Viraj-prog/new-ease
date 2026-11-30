@@ -24,6 +24,8 @@ export type MapMarker = {
 
 type Props = {
   route?: Pt[];
+  // A proposed route, such as the trip with a requested passenger added. Drawn dashed over the
+  // route, which fades so the stretch that leaves it stands out.
   altRoute?: Pt[];
   markers?: MapMarker[];
   plannedStops?: readonly PickupStop[];
@@ -79,13 +81,13 @@ export default function InteractiveMap({
             id='route-glow'
             type='line'
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-            paint={{ 'line-color': colors.brand, 'line-width': 14, 'line-opacity': 0.25 }}
+            paint={{ 'line-color': colors.brand, 'line-width': 14, 'line-opacity': altRoute.length > 1 ? 0.12 : 0.25 }}
           />
           <Layer
             id='route-line'
             type='line'
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-            paint={{ 'line-color': colors.brand, 'line-width': 5 }}
+            paint={{ 'line-color': colors.brand, 'line-width': 5, 'line-opacity': altRoute.length > 1 ? 0.35 : 1 }}
           />
         </GeoJSONSource>
       )}
@@ -95,8 +97,8 @@ export default function InteractiveMap({
           <Layer
             id='alt-route-line'
             type='line'
-            layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-            paint={{ 'line-color': '#f97316', 'line-width': 4 }}
+            layout={{ 'line-join': 'round' }}
+            paint={{ 'line-color': colors.brand, 'line-width': 5, 'line-dasharray': [2, 1.5] }}
           />
         </GeoJSONSource>
       )}
