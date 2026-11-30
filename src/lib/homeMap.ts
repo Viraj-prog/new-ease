@@ -15,6 +15,8 @@ type Input = {
   trip: Trip | null;
   preview: Preview | null;
   requestMarkers: MapMarker[];
+  // Rider: the route of the driver they are waiting on.
+  riderRoute?: Pt[];
   // Set while a request popup is open and its route has been checked.
   detour?: Detour | null;
   pickup: Pt | null;
@@ -26,7 +28,7 @@ type Input = {
 export function homeMapContent(input: Input) {
   const { shownTrip, preview, colors } = input;
   const plan = shownTrip?.plan ?? null;
-  const route = preview?.route ?? plan?.points ?? input.trip?.route ?? [];
+  const route = preview?.route ?? plan?.points ?? input.trip?.route ?? input.riderRoute ?? [];
   const detour = shownTrip ? input.detour ?? null : null;
 
   let markers: MapMarker[];

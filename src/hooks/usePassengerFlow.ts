@@ -211,6 +211,27 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
       .catch((e) => console.warn('Could not close the search', e));
   }, [requestId]);
 
+  // "Cancel request" on the waiting screen: withdraw every request and close the search.
+  const [cancelling, setCancelling] = useState(false);
+  async function cancelSearch() {
+    if (!requestId || cancelling) return false;
+    setCancelling(true);
+    try {
+      await cancelBooking(requestId);
+      lastSentRequest.current = null;
+      setRequestId(null);
+      setOfferStatuses({});
+      notify({ kind: 'success', title: 'Request cancelled' });
+      return true;
+    } catch (e) {
+      console.error(e);
+      notify({ kind: 'alert', title: 'Could not cancel the request', subtitle: errText(e) });
+      return false;
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   async function request(r: Result) {
     if (!requestId || sending.current || offerStatuses[r.rideId] || notifiedRequest.current === requestId) {
       return false;
@@ -238,7 +259,7 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
   }
 
   return {
-    loading, msg, results, pickup, dropoff, offerStatuses, sendingRideId,
-    search, resume, request, clear, abandon,
+    loading, msg, results, pickup, dropoff, offerStatuses, sendingRideId, cancelling,
+    search, resume, request, clear, abandon, cancelSearch,
   };
 }

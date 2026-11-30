@@ -9,6 +9,8 @@ import LoadingPopup from '@/components/LoadingPopup';
 import InteractiveMap from '@/components/map';
 import MapTitleChip from '@/components/MapTitleChip';
 import MenuButton from '@/components/MenuButton';
+import RequestWaiting from '@/components/RequestWaiting';
+import WaitingBanner from '@/components/WaitingBanner';
 import PendingCard from '@/components/PendingCard';
 import PlanForm from '@/components/PlanForm';
 import PriceModal from '@/components/PriceModal';
@@ -17,6 +19,7 @@ import SearchPill from '@/components/SearchPill';
 import { tripTitle } from '@/components/TripSheet';
 import { useDriverFlow } from '@/hooks/useDriverFlow';
 import { SNAP, useHomeSheet } from '@/hooks/useHomeSheet';
+import { useWaitingRequest } from '@/hooks/useWaitingRequest';
 import { usePassengerFlow } from '@/hooks/usePassengerFlow';
 import { usePassengerResults } from '@/hooks/usePassengerResults';
 import { useRoleSwitch } from '@/hooks/useRoleSwitch';
@@ -316,16 +319,37 @@ export default function HomeScreen() {
     void driver.sync();
   }
 
+  // Set while a search is open because the waiting banner on Home was tapped, so Back returns Home.
+  const [fromBanner, setFromBanner] = useState(false);
   const backFromDrivers = useCallback(() => {
     setListOpen(false);
     if (reopened) {
       clearAll();
       setView('home');
-      router.navigate('/rides');
+      if (!fromBanner) router.navigate('/rides');
+      setFromBanner(false);
       return;
     }
     backToPreview();
-  }, [backToPreview, clearAll, reopened, setListOpen]);
+  }, [backToPreview, clearAll, fromBanner, reopened, setListOpen]);
+
+  // Rider: the waiting screen, shown after a request is sent.
+  const { waitingId, setWaitingId } = results;
+  const waitingDriver = showResults && waitingId
+    ? passenger.results.find((r) => r.rideId === waitingId) ?? null
+    : null;
+  const backToDriverList = useCallback(() => setWaitingId(null), [setWaitingId]);
+
+  // Rider on Home: a request still waiting on a driver shows as a banner.
+  const { waiting, count: waitingCount } = useWaitingRequest(userId, !driverMode && !showPlan);
+  function openWaiting() {
+    if (!waiting) return;
+    setFromBanner(true);
+    setPreview(null);
+    results.openFromHistory(waiting.rideId);
+    setView('plan');
+    void passenger.resume(waiting.requestId);
+  }
 
   const backFromPreview = useCallback(() => {
     setPreview(null);
@@ -335,7 +359,8 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (drawerStatus === 'open') return false;
-      if (showResults) backFromDrivers();
+      if (waitingDriver) backToDriverList();
+      else if (showResults) backFromDrivers();
       else if (showPreview) backFromPreview();
       else if (showTrip) leaveTrip();
       else if (showPlan) {
@@ -346,8 +371,8 @@ export default function HomeScreen() {
       return true;
     });
     return () => subscription.remove();
-  }, [backFromDrivers, backFromPreview, clearAll, drawerStatus, leaveTrip, showPlan, showPreview,
-    showResults, showTrip]));
+  }, [backFromDrivers, backFromPreview, backToDriverList, clearAll, drawerStatus, leaveTrip, showPlan,
+    showPreview, showResults, showTrip, waitingDriver]));
 
   // Driver answered a request.
   async function answer(accept: boolean, req: Req | null = driver.popup) {
@@ -382,6 +407,7 @@ export default function HomeScreen() {
     trip: showTrip ? driver.trip : null,
     preview: previewNow,
     requestMarkers: driver.markers,
+    riderRoute: waitingDriver?.route,
     detour: driver.popup && popupEstimate?.kind === 'available'
       ? { requestId: driver.popup.id, route: popupEstimate.route, stops: popupEstimate.stops }
       : null,
@@ -416,12 +442,29 @@ export default function HomeScreen() {
         padding={{
           top: insets.top + 90,
           right: 40,
-          bottom: (showTrip || showPreview ? raisedHeight : midHeight) + 20,
+          bottom: (waitingDriver ? windowHeight * 0.55 : showTrip || showPreview ? raisedHeight : midHeight) + 20,
           left: 40,
         }}
       />
 
-      {showResults ? (
+      {waitingDriver ? (
+        <RequestWaiting
+          driver={waitingDriver}
+          status={passenger.offerStatuses[waitingDriver.rideId]}
+          cancelling={passenger.cancelling}
+          onAskAnother={backToDriverList}
+          onHome={() => {
+            setFromBanner(false);
+            closePlan();
+          }}
+          onCancel={async () => {
+            if (await passenger.cancelSearch()) {
+              setFromBanner(false);
+              closePlan();
+            }
+          }}
+        />
+      ) : showResults ? (
         <DriverList
           drivers={passenger.results}
           emptyMessage={reopened && !passenger.loading ? passenger.msg : undefined}
@@ -439,6 +482,15 @@ export default function HomeScreen() {
             <View pointerEvents='none' style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
           )}
           {!showPlan && <MenuButton onPress={() => navigation.openDrawer()} />}
+          {!showPlan && !driverMode && waiting && (
+            <WaitingBanner
+              driverName={waiting.driver.name}
+              count={waitingCount}
+              destination={waiting.end}
+              departAt={waiting.departAt}
+              onView={openWaiting}
+            />
+          )}
           {showTrip && <BackButton onPress={leaveTrip} />}
           {showTrip && (
             <MapTitleChip

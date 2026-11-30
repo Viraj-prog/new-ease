@@ -14,6 +14,8 @@ export function usePassengerResults({ driverMode, passenger }: Options) {
   const [listOpen, setListOpen] = useState(false);
   // Opened from Scheduled Trips.
   const [reopened, setReopened] = useState(false);
+  // The driver a request was just sent to: the waiting screen shows in place of the list.
+  const [waitingId, setWaitingId] = useState<string | null>(null);
 
   // The list of matching drivers replaces everything else.
   const showResults = !driverMode && listOpen && (passenger.results.length > 0 || reopened);
@@ -22,29 +24,33 @@ export function usePassengerResults({ driverMode, passenger }: Options) {
     setReopened(false);
     setListOpen(false);
     setChosenId(null);
+    setWaitingId(null);
   }, []);
 
   // "Find driver" was pressed.
   function startFinding() {
     setChosenId(null);
+    setWaitingId(null);
     setListOpen(true);
   }
 
-  // Scheduled Trips sent a search back to be carried on.
-  function openFromHistory() {
-    setChosenId(null);
+  // Scheduled Trips sent a search back to be carried on. With a driver, it opens on the waiting
+  // screen for the request sent to them (the Home banner does this).
+  function openFromHistory(waitingRideId: string | null = null) {
+    setChosenId(waitingRideId);
+    setWaitingId(waitingRideId);
     setListOpen(true);
     setReopened(true);
   }
 
-  // Stay in the driver list so the passenger can send more offers for the same request.
-  function confirmChosen() {
+  // Once sent, the waiting screen shows. The rider can go back to the list to ask more drivers.
+  async function confirmChosen() {
     const r = passenger.results.find((x) => x.rideId === chosenId);
-    if (r) void passenger.request(r);
+    if (r && await passenger.request(r)) setWaitingId(r.rideId);
   }
 
   return {
-    chosenId, setChosenId, setListOpen, reopened, showResults,
+    chosenId, setChosenId, setListOpen, reopened, showResults, waitingId, setWaitingId,
     reset, startFinding, openFromHistory, confirmChosen,
   };
 }
