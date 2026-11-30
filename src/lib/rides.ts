@@ -509,7 +509,8 @@ export async function startTrip(driverId: string, rideId: string) {
 }
 
 export type CandidateEstimate =
-  | { kind: 'available'; extraKm: number }
+  // The route and stop order the trip would have with this passenger, so the map can show the detour.
+  | { kind: 'available'; extraKm: number; route: Pt[]; stops: PickupStop[] }
   | { kind: 'blocked' | 'retry'; message: string };
 
 export function requestEstimateKey(state: DriverRideState, request: Req) {
@@ -527,6 +528,8 @@ export async function estimateDriverRequest(state: DriverRideState, request: Req
   return {
     kind: 'available',
     extraKm: result.plan.distanceKm - (state.trip.plan?.distanceKm ?? state.trip.distanceKm),
+    route: result.plan.points,
+    stops: result.plan.stops,
   };
 }
 
