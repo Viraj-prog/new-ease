@@ -31,10 +31,11 @@ npx expo start              # start the dev server
 npm run android             # build and install the development build (needed after native changes)
 npx expo lint               # lint
 npx tsc --noEmit            # typecheck
+npm test                    # unit tests (jest-expo; tests live in src/**/__tests__)
 npx expo-doctor             # diagnose dependency and config issues
 ```
 
-Run lint and typecheck before declaring any task done, and fix what they report.
+Run lint, typecheck and the unit tests before declaring any task done, and fix what they report.
 
 ### Expo rules
 
