@@ -7,6 +7,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import PressButton from '@/components/PressButton';
 import InlineNotice from '@/components/InlineNotice';
 import type { RidePlan } from '@/lib/rides';
+import { formatDivergence } from '@/lib/divergence';
 
 export function PlannedRouteSummary({ plan }: { plan: RidePlan }) {
   const { colors } = useTheme();
@@ -102,7 +103,7 @@ export default function RoutePreview(p: Props) {
       {p.onMaxDivergence && (
         <View style={styles.stats}>
           <PressButton ghost style={styles.stat} onPress={p.onMaxDivergence}>
-            <Text style={styles.value}>{p.maxDivergenceKm} km</Text>
+            <Text style={styles.value}>{formatDivergence(p.maxDivergenceKm ?? 2)}</Text>
             <View style={styles.labelRow}>
               <Text style={styles.labelEdit}>Max divergence</Text>
               <Text style={styles.dot}>·</Text>

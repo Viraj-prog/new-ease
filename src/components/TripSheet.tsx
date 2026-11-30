@@ -9,6 +9,7 @@ import { type Colors } from '@/styles/theme';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import PressButton from '@/components/PressButton';
+import { formatDivergence } from '@/lib/divergence';
 
 type Props = {
   startText: string;
@@ -191,7 +192,7 @@ export default function TripSheet(p: Props) {
         <Icon name='users' size={24} color={colors.textSecondary} />
         <Text style={styles.emptyTitle}>No passengers yet</Text>
         <Text style={styles.emptyText}>
-          Riders within your {p.mddKm} km divergence can request this trip.
+          Riders within your {formatDivergence(p.mddKm)} divergence can request this trip.
         </Text>
         {!!p.message && <Text style={styles.message}>{p.message}</Text>}
       </View>

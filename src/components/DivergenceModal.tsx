@@ -1,4 +1,5 @@
 import SettingPopup from '@/components/SettingPopup';
+import { DIVERGENCE_STOPS, divergenceCaption, divergenceStopIndex, formatDivergence } from '@/lib/divergence';
 import Slider from '@/components/Slider';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
@@ -14,15 +15,16 @@ type Props = {
   onClose: () => void;
 };
 
-const MIN_KM = 0.5;
-const MAX_KM = 5;
+const LAST = DIVERGENCE_STOPS.length - 1;
 
 // Driver: how far off their route they will go to pick up or drop off a rider.
 export default function DivergenceModal({ visible, value, onSave, onClose }: Props) {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
-  // What the slider shows while dragging; only saved when Save is pressed.
+  // What the slider shows while dragging; only saved when Save is pressed. The slider moves through
+  // the steps in DIVERGENCE_STOPS, which are closer together below 1 km.
   const [draft, setDraft] = useState(value);
+  const index = divergenceStopIndex(draft);
 
   return (
     <SettingPopup
@@ -34,19 +36,20 @@ export default function DivergenceModal({ visible, value, onSave, onClose }: Pro
     >
       <Text style={styles.body}>
         How far you are willing to detour to pick up and drop off a rider. Riders outside this
-        distance will not be matched with your trip.
+        distance will not be matched with your trip. At 0.1 km, only riders already on your route
+        match.
       </Text>
 
-      <Text style={styles.value}>{draft} km</Text>
-      <Text style={styles.caption}>from your route</Text>
+      <Text style={styles.value}>{formatDivergence(draft)}</Text>
+      <Text style={styles.caption}>{divergenceCaption(draft)}</Text>
 
       {/* Gestures inside a Modal need their own root view. */}
       <GestureHandlerRootView style={styles.slider}>
-        <Slider value={draft} min={MIN_KM} max={MAX_KM} step={0.5} onChange={setDraft} />
+        <Slider value={index} min={0} max={LAST} step={1} onChange={(i) => setDraft(DIVERGENCE_STOPS[i])} />
       </GestureHandlerRootView>
       <View style={styles.range}>
-        <Text style={styles.rangeText}>{MIN_KM} km</Text>
-        <Text style={styles.rangeText}>{MAX_KM} km</Text>
+        <Text style={styles.rangeText}>{formatDivergence(DIVERGENCE_STOPS[0])}</Text>
+        <Text style={styles.rangeText}>{formatDivergence(DIVERGENCE_STOPS[LAST])}</Text>
       </View>
     </SettingPopup>
   );

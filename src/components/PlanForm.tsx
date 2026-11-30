@@ -9,6 +9,7 @@ import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
+import { formatDivergence } from '@/lib/divergence';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -255,7 +256,7 @@ export default function PlanForm(p: Props) {
           <>
             <View style={styles.detailDivider} />
             <View style={styles.options}>
-              <Detail half label='Max divergence' value={`${p.driverOptions.mdd} km`} onPress={p.driverOptions.onEditMdd} />
+              <Detail half label='Max divergence' value={formatDivergence(p.driverOptions.mdd)} onPress={p.driverOptions.onEditMdd} />
               <View style={styles.optionDivider} />
               <Detail
                 half
