@@ -19,6 +19,9 @@
 --      together with the app update that sends requests through the `payments` function.
 --   4. cancel_booking lets a rider cancel after the trip has started (until they are dropped off).
 --      That booking is marked "riderCancelledAt" so its hold is charged.
+--   5. A booking can only be accepted if its fare is held. Drivers accept requests that riders sent
+--      them; they can no longer accept a searching rider who has not asked them (no hold exists).
+--      Bookings accepted before this migration are not touched.
 -- No secrets or card details are stored. Nothing else changes.
 begin;
 
@@ -176,6 +179,26 @@ $$;
 
 revoke all on function public.cancel_booking(uuid) from public, anon;
 grant execute on function public.cancel_booking(uuid) to authenticated;
+
+-- 5. Only paid requests can become bookings -------------------------------------------------
+-- Checked on the row itself, so it holds for accept_request and any other path that accepts.
+create or replace function public.require_held_payment()
+returns trigger language plpgsql set search_path = public
+as $$
+begin
+  if new.status = 'accepted'
+      and (tg_op = 'INSERT' or old.status is distinct from 'accepted')
+      and new."paymentStatus" is distinct from 'held' then
+    raise exception 'This rider has not sent you a request yet. You can accept riders once they ask.';
+  end if;
+  return new;
+end
+$$;
+
+drop trigger if exists ride_offers_require_held_payment on public.ride_offers;
+create trigger ride_offers_require_held_payment
+  before insert or update of status on public.ride_offers
+  for each row execute function public.require_held_payment();
 
 notify pgrst, 'reload schema';
 commit;

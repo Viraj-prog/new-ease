@@ -57,14 +57,15 @@ has a hold. Only the `payments` function (service role) can change the payment c
   the only place that knows the Stripe secret key.
 - App: `@stripe/stripe-react-native` for Google Pay, the send button and its wording, settle
   calls after each change, a Cancel trip button for riders during a trip, the 7-day limit when
-  searching, and the payment status on the waiting screen, booking card and Wallet.
+  searching, no Accept for searching riders who have not sent a request, and the payment status
+  on the waiting screen, booking card and Wallet.
 
-## Open question
+## Drivers accept requests only
 
-- **Drivers accepting a searching rider directly** (without a request from that rider): no hold
-  exists, because the rider never confirmed Google Pay. Options: (a) drivers can only accept
-  riders who sent them a request, (b) such bookings ask the rider to confirm Google Pay on their
-  trip card, and stay unpaid until they do.
+Drivers can only accept riders who sent them a request, so every booking has a hold. A searching
+rider who has not asked a driver still shows on that driver's map, but without Accept; the rider
+has to send the request. The database enforces this: a booking can only become accepted when its
+fare is held (trigger `ride_offers_require_held_payment` in 017).
 
 ## Not included
 
