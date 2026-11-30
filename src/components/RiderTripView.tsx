@@ -1,0 +1,147 @@
+import BackButton from '@/components/BackButton';
+import MapTitleChip from '@/components/MapTitleChip';
+import PressButton from '@/components/PressButton';
+import { formatDriverDeparture } from '@/lib/driverExtras';
+import { pickupStopNumber, riderStage, type RiderTrip } from '@/lib/riderTrip';
+import { useTheme } from '@/lib/theme';
+import { fonts } from '@/styles/fonts';
+import { type Colors } from '@/styles/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+type Props = {
+  trip: RiderTrip;
+  onClose: () => void;
+};
+
+const initialsOf = (name: string) =>
+  name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+
+type StepState = 'done' | 'now' | 'next';
+
+// Rider: how their booked trip is going, over the map with the driver's route. Opened from the
+// trip card on Home; it updates by itself as the driver starts the trip and marks the pickup.
+export default function RiderTripView({ trip, onClose }: Props) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const styles = makeStyles(colors);
+  const stage = riderStage(trip);
+  const stop = pickupStopNumber(trip.stops, trip.requestId);
+  const pickedUp = stage === 'in_car' || stage === 'dropped_off';
+
+  const steps: { label: string; state: StepState }[] = [
+    { label: `Booked with ${trip.driverName}`, state: 'done' },
+    {
+      label: stage === 'booked'
+        ? `${trip.driverName} has not started the trip yet`
+        : `${trip.driverName} is on the way to you`,
+      state: pickedUp ? 'done' : 'now',
+    },
+    { label: 'Picked up', state: pickedUp ? 'done' : 'next' },
+    {
+      label: `Dropped off at ${trip.destination}`,
+      state: stage === 'dropped_off' ? 'done' : stage === 'in_car' ? 'now' : 'next',
+    },
+  ];
+
+  const title = {
+    booked: 'Trip booked',
+    driver_on_way: 'Driver on the way',
+    in_car: 'On your way',
+    dropped_off: 'Dropped off',
+  }[stage];
+
+  return (
+    <>
+      <MapTitleChip title={title} />
+      <BackButton onPress={onClose} />
+
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={styles.person}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initialsOf(trip.driverName)}</Text>
+          </View>
+          <View style={styles.personText}>
+            <Text style={styles.name} numberOfLines={1}>{trip.driverName}</Text>
+            {!!trip.departAt && (
+              <Text style={styles.sub} numberOfLines={1}>Departs {formatDriverDeparture(trip.departAt)}</Text>
+            )}
+            {!!stop && stage !== 'in_car' && (
+              <Text style={styles.sub} numberOfLines={1}>Your pickup is stop {stop.number} of {stop.of}</Text>
+            )}
+          </View>
+        </View>
+
+        <View style={styles.steps}>
+          {steps.map((s) => (
+            <View key={s.label} style={styles.step}>
+              {s.state === 'done' && <Ionicons name='checkmark-circle' size={22} color={colors.success} />}
+              {s.state === 'now' && <View style={styles.nowDot} />}
+              {s.state === 'next' && <Ionicons name='ellipse-outline' size={22} color={colors.textSecondary} />}
+              <Text style={[styles.stepText, s.state === 'next' && styles.stepNext]} numberOfLines={2}>
+                {s.label}
+              </Text>
+            </View>
+          ))}
+        </View>
+
+        <PressButton ghost style={styles.outline} onPress={onClose}>
+          <Text style={styles.outlineText}>Back to Home</Text>
+        </PressButton>
+      </View>
+    </>
+  );
+}
+
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    sheet: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: c.surface,
+      borderTopLeftRadius: 30,
+      borderTopRightRadius: 30,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingTop: 22,
+      paddingHorizontal: 20,
+    },
+    person: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      backgroundColor: c.card,
+      borderRadius: 22,
+      padding: 14,
+    },
+    avatar: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: c.avatars[0].bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarText: { fontFamily: fonts.titleSemibold, fontSize: 18, color: c.avatars[0].fg },
+    personText: { flex: 1, gap: 2 },
+    name: { fontFamily: fonts.semibold, fontSize: 18, color: c.text },
+    sub: { fontFamily: fonts.regular, fontSize: 14, color: c.textSecondary },
+    steps: { gap: 14, marginTop: 22, paddingHorizontal: 4 },
+    step: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    nowDot: { width: 14, height: 14, borderRadius: 7, marginHorizontal: 4, backgroundColor: c.brand },
+    stepText: { fontFamily: fonts.medium, fontSize: 16, color: c.text, flexShrink: 1 },
+    stepNext: { color: c.textSecondary },
+    outline: {
+      height: 54,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: c.handle,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 28,
+    },
+    outlineText: { fontFamily: fonts.semibold, fontSize: 17, color: c.text },
+  });

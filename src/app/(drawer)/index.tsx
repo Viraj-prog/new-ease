@@ -10,6 +10,7 @@ import InteractiveMap from '@/components/map';
 import MapTitleChip from '@/components/MapTitleChip';
 import MenuButton from '@/components/MenuButton';
 import RequestWaiting from '@/components/RequestWaiting';
+import RiderTripView from '@/components/RiderTripView';
 import PendingCard from '@/components/PendingCard';
 import PlanForm from '@/components/PlanForm';
 import PriceModal from '@/components/PriceModal';
@@ -19,6 +20,8 @@ import { tripTitle } from '@/components/TripSheet';
 import { useDriverFlow } from '@/hooks/useDriverFlow';
 import { SNAP, useHomeSheet } from '@/hooks/useHomeSheet';
 import { useWaitingRequest } from '@/hooks/useWaitingRequest';
+import { useRiderTrip } from '@/hooks/useRiderTrip';
+import { riderStage, riderStageNote } from '@/lib/riderTrip';
 import { usePassengerFlow } from '@/hooks/usePassengerFlow';
 import { usePassengerResults } from '@/hooks/usePassengerResults';
 import { useRoleSwitch } from '@/hooks/useRoleSwitch';
@@ -341,6 +344,12 @@ export default function HomeScreen() {
 
   // Rider on Home: a request still waiting on a driver shows as a banner.
   const { waiting, count: waitingCount } = useWaitingRequest(userId, !driverMode && !showPlan);
+
+  // Rider: their booked trip, as a card on Home that opens a progress screen over the map.
+  const riderTrip = useRiderTrip(userId, !driverMode);
+  const [riderTripOpen, setRiderTripOpen] = useState(false);
+  const showRiderTrip = riderTripOpen && !!riderTrip && !driverMode;
+  const closeRiderTrip = useCallback(() => setRiderTripOpen(false), []);
   function openWaiting() {
     if (!waiting) return;
     setFromBanner(true);
@@ -358,7 +367,8 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (drawerStatus === 'open') return false;
-      if (waitingDriver) backToDriverList();
+      if (showRiderTrip) closeRiderTrip();
+      else if (waitingDriver) backToDriverList();
       else if (showResults) backFromDrivers();
       else if (showPreview) backFromPreview();
       else if (showTrip) leaveTrip();
@@ -371,7 +381,7 @@ export default function HomeScreen() {
     });
     return () => subscription.remove();
   }, [backFromDrivers, backFromPreview, backToDriverList, clearAll, drawerStatus, leaveTrip, showPlan,
-    showPreview, showResults, showTrip, waitingDriver]));
+    showPreview, showResults, showTrip, waitingDriver, showRiderTrip, closeRiderTrip]));
 
   // Driver answered a request.
   async function answer(accept: boolean, req: Req | null = driver.popup) {
@@ -406,7 +416,7 @@ export default function HomeScreen() {
     trip: showTrip ? driver.trip : null,
     preview: previewNow,
     requestMarkers: driver.markers,
-    riderRoute: waitingDriver?.route,
+    riderRoute: waitingDriver?.route ?? (showRiderTrip ? riderTrip?.route : undefined),
     detour: driver.popup && popupEstimate?.kind === 'available'
       ? { requestId: driver.popup.id, route: popupEstimate.route, stops: popupEstimate.stops }
       : null,
@@ -419,6 +429,19 @@ export default function HomeScreen() {
 
   // Rider: a request still waiting on a driver, as a card above Recent trips. It sits in the sheet
   // so nothing covers the map's compass at the top. Tapping it opens the waiting screen.
+  const riderTripCard = !driverMode && riderTrip ? (
+    <PendingCard
+      role='rider'
+      status={riderStage(riderTrip) === 'booked' ? 'booked' : 'in_progress'}
+      title={riderTrip.destination}
+      note={riderStageNote(riderTrip)}
+      when={riderTrip.departAt ? new Date(riderTrip.departAt).toLocaleString([], {
+        weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+      }) : null}
+      onPress={() => setRiderTripOpen(true)}
+    />
+  ) : null;
+
   const waitingCard = !driverMode && waiting ? (
     <PendingCard
       role='rider'
@@ -451,17 +474,20 @@ export default function HomeScreen() {
         route={map.route}
         detour={map.detour}
         markers={map.markers}
-        plannedStops={(showTrip ? driver.liveStops : undefined) ?? map.plannedStops}
+        plannedStops={(showTrip ? driver.liveStops : undefined)
+          ?? (showRiderTrip ? riderTrip?.stops : undefined) ?? map.plannedStops}
         // Fit the route into the map area left visible above the sheet.
         padding={{
           top: insets.top + 90,
           right: 40,
-          bottom: (waitingDriver ? windowHeight * 0.55 : showTrip || showPreview ? raisedHeight : midHeight) + 20,
+          bottom: (waitingDriver || showRiderTrip ? windowHeight * 0.55 : showTrip || showPreview ? raisedHeight : midHeight) + 20,
           left: 40,
         }}
       />
 
-      {waitingDriver ? (
+      {showRiderTrip && riderTrip ? (
+        <RiderTripView trip={riderTrip} onClose={closeRiderTrip} />
+      ) : waitingDriver ? (
         <RequestWaiting
           driver={waitingDriver}
           status={passenger.offerStatuses[waitingDriver.rideId]}
@@ -533,7 +559,7 @@ export default function HomeScreen() {
                 // Measured so the sheet can rest tall enough to show every row above the gesture bar.
                 <View style={styles.homeContent} onLayout={(e) => setHomeHeight(e.nativeEvent.layout.height)}>
                   <HomeSheetContent
-                    activeTrip={tripCard ?? waitingCard}
+                    activeTrip={tripCard ?? riderTripCard ?? waitingCard}
                     recent={places.recent}
                     saved={places.saved}
                     onPickRecent={onPickRecentTrip}
