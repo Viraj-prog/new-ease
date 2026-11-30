@@ -409,7 +409,7 @@ export default function HomeScreen() {
     <GestureHandlerRootView style={styles.container}>
       <InteractiveMap
         route={map.route}
-        altRoute={map.altRoute}
+        detour={map.detour}
         markers={map.markers}
         plannedStops={(showTrip ? driver.liveStops : undefined) ?? map.plannedStops}
         // Fit the route into the map area left visible above the sheet.

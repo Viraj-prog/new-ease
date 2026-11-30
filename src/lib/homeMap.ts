@@ -1,6 +1,6 @@
 import type { MapMarker } from '@/components/map';
 import type { Preview } from '@/hooks/useRoutePreview';
-import type { Pt } from '@/lib/geo';
+import { splitByRoute, type Pt } from '@/lib/geo';
 import type { PickupStop } from '@/lib/pickupPlanner';
 import type { Trip } from '@/lib/rides';
 import type { Colors } from '@/styles/theme';
@@ -57,8 +57,9 @@ export function homeMapContent(input: Input) {
   return {
     route,
     markers,
-    // The detour is drawn dashed over the faded route, with every stop numbered in its new order.
-    altRoute: detour?.route,
+    // The new route, solid where it follows the current one and dashed where it leaves it, with
+    // every stop numbered in its new order.
+    detour: detour ? splitByRoute(detour.route, route) : undefined,
     plannedStops: detour?.stops ?? plan?.stops,
   };
 }
