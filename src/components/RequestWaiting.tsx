@@ -76,11 +76,6 @@ export default function RequestWaiting({ driver, status, cancelling, onAskAnothe
             </View>
           ))}
         </View>
-        <Text style={styles.note}>
-          {turnedDown
-            ? 'Your search is still open. Ask another driver, or wait for one to pick you up.'
-            : 'You can leave this screen. Your request stays open, and you will see the answer on Home.'}
-        </Text>
 
         {turnedDown ? (
           // Separate keys, so Android builds a fresh button instead of restyling the outline one.
@@ -170,14 +165,13 @@ const makeStyles = (c: Colors) =>
     },
     stepText: { fontFamily: fonts.medium, fontSize: 16, color: c.text, flexShrink: 1 },
     stepNext: { color: c.textSecondary },
-    note: { fontFamily: fonts.regular, fontSize: 14, color: c.textSecondary, marginTop: 18, lineHeight: 20 },
     main: {
       height: 54,
       borderRadius: 18,
       backgroundColor: c.brand,
       alignItems: 'center',
       justifyContent: 'center',
-      marginTop: 20,
+      marginTop: 28,
     },
     mainText: { fontFamily: fonts.semibold, fontSize: 17, color: c.onBrand },
     outline: {
@@ -187,7 +181,7 @@ const makeStyles = (c: Colors) =>
       borderColor: c.handle,
       alignItems: 'center',
       justifyContent: 'center',
-      marginTop: 20,
+      marginTop: 28,
     },
     outlineText: { fontFamily: fonts.semibold, fontSize: 17, color: c.text },
     links: { flexDirection: 'row', justifyContent: 'center', gap: 40, marginTop: 16 },

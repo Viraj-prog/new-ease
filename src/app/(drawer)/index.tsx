@@ -10,7 +10,6 @@ import InteractiveMap from '@/components/map';
 import MapTitleChip from '@/components/MapTitleChip';
 import MenuButton from '@/components/MenuButton';
 import RequestWaiting from '@/components/RequestWaiting';
-import WaitingBanner from '@/components/WaitingBanner';
 import PendingCard from '@/components/PendingCard';
 import PlanForm from '@/components/PlanForm';
 import PriceModal from '@/components/PriceModal';
@@ -418,6 +417,21 @@ export default function HomeScreen() {
 
   const message = driver.msg || passenger.msg;
 
+  // Rider: a request still waiting on a driver, as a card above Recent trips. It sits in the sheet
+  // so nothing covers the map's compass at the top. Tapping it opens the waiting screen.
+  const waitingCard = !driverMode && waiting ? (
+    <PendingCard
+      role='rider'
+      status='waiting'
+      title={waiting.end}
+      note={`Waiting for ${waiting.driver.name || 'a driver'}${waitingCount > 1 ? ` and ${waitingCount - 1} more` : ''}`}
+      when={waiting.departAt ? new Date(waiting.departAt).toLocaleString([], {
+        weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+      }) : null}
+      onPress={openWaiting}
+    />
+  ) : null;
+
   // The driver's ride while the sheet shows something else.
   const tripCard = driverMode && driver.trip && !showTrip ? (
     <PendingCard
@@ -482,15 +496,6 @@ export default function HomeScreen() {
             <View pointerEvents='none' style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
           )}
           {!showPlan && <MenuButton onPress={() => navigation.openDrawer()} />}
-          {!showPlan && !driverMode && waiting && (
-            <WaitingBanner
-              driverName={waiting.driver.name}
-              count={waitingCount}
-              destination={waiting.end}
-              departAt={waiting.departAt}
-              onView={openWaiting}
-            />
-          )}
           {showTrip && <BackButton onPress={leaveTrip} />}
           {showTrip && (
             <MapTitleChip
@@ -528,7 +533,7 @@ export default function HomeScreen() {
                 // Measured so the sheet can rest tall enough to show every row above the gesture bar.
                 <View style={styles.homeContent} onLayout={(e) => setHomeHeight(e.nativeEvent.layout.height)}>
                   <HomeSheetContent
-                    activeTrip={tripCard}
+                    activeTrip={tripCard ?? waitingCard}
                     recent={places.recent}
                     saved={places.saved}
                     onPickRecent={onPickRecentTrip}
