@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 
-// The designer's icon set. The PNGs are white, so `color` recolours them for any theme.
-// Metro needs literal require() paths, so every icon is listed here.
+// The designer's icon set: white 96 px PNGs (enough for 32 pt on a 3x screen), so `color` can
+// recolour them for any theme. Metro needs literal require() paths, so every icon is listed here.
 const sources = {
   'arrow-left': require('../../assets/images/icons/arrow-left.png'),
   'at-sign': require('../../assets/images/icons/at-sign.png'),
