@@ -1,65 +1,97 @@
-# Payments plan (Stripe test mode)
+# Payments plan (Stripe test mode, Google Pay)
 
-Riders pay for trips with a card or Google Pay through Stripe, in test mode only: no real money
-moves. The fare is held on the rider's card when a driver accepts them (the booking) and charged
-when the trip finishes. If the booking is cancelled or the rider is a no-show, the hold is
-released.
+Riders pay with Google Pay through Stripe, in test mode only: no real money moves. Nothing is
+saved: no card numbers in the app or the database, and no saved card at Stripe. The rider
+confirms a hold for one request at a time.
+
+## Rules
+
+| What happens | Result for that booking |
+| --- | --- |
+| Rider sends a request (confirms Google Pay) | The fare is **held** on their card |
+| Driver declines, or another driver accepts first | Hold **released** |
+| Rider withdraws the request or cancels before the trip starts | Hold **released** (free cancellation) |
+| The search expires with no driver (1 hour after its time) | Hold **released** |
+| Driver cancels, before or after the start | Hold **released** (the rider pays nothing) |
+| Trip finishes | Hold **charged** (driver paid) |
+| Rider is a no-show | Hold **charged** (driver paid in full) |
+| Rider cancels after the trip has started | Hold **charged** (driver paid in full) |
+
+- Requests can only be sent for trips leaving within the next 7 days, because a card hold lasts
+  7 days. Stripe releases any hold left after 7 days by itself.
+- The amount is the fare the database quotes for the request (price per km × the rider's direct
+  distance), never a number from the app.
+- The fare must be at least $0.50 (Stripe's minimum in CAD).
+
+## What the rider sees
+
+- The send button reads **"Hold $3.83 and send request"**, with the line *"The fare is held on
+  your card, not charged. You're charged when the trip ends."*
+- Google Pay shows the same amount. Closing it sends nothing and holds nothing.
+- The waiting screen and the booking card show **$3.83 held**, then **Paid** or **Released**.
+  The Wallet shows paid trips.
 
 ## How it works
 
-| When | Who | What happens |
-| --- | --- | --- |
-| Before the first request | Rider | Saves a card or Google Pay in Stripe's sheet. Stripe keeps it; the app only stores the brand and last 4 digits. |
-| Driver accepts | Driver's app → `payments` function | The function holds the booking's saved fare on the rider's card (`capture_method: manual`). The booking shows "Fare held". |
-| Hold fails | Function | The booking shows why (no card, card declined, under the $0.50 minimum). The booking stays; the driver decides. |
-| Finish trip | Driver's app → `payments` function | Every hold on the trip is checked against the database: completed bookings are charged, others released. |
-| Cancellation or no show | The app of whoever cancelled → `payments` function | The hold on that booking is released. |
+1. Rider taps the send button. The app asks the `payments` function to `prepare` a hold. The
+   function gets the quote from the database (`request_quote`, which also checks the 7-day
+   limit, the ride's price and that the request is still open) and creates a Stripe
+   PaymentIntent with `capture_method: manual`.
+2. The app shows Google Pay with that PaymentIntent. The rider confirms; the amount is held.
+3. The app asks the function to `send`. The function checks the hold with Stripe, then calls
+   `send_offer_paid`, which creates the request and records the hold in one step. If that
+   fails, the hold is released at once.
+4. After any change to a booking (accept, decline, cancel, no-show, finish), the app that made
+   the change asks the function to `settle` the trip, search or booking. The function reads each
+   held booking from the database and charges or releases it by the rules above.
 
-The app never decides an amount or whether to charge. It only asks the function to act; the
-function reads the fare and the booking's state from the database with the service role.
-
-Stripe releases an uncaptured hold by itself after 7 days, so a trip that is never finished does
-not keep a hold for ever.
+`send_offer` is no longer callable from the app, so every request goes through steps 1 to 3 and
+has a hold. Only the `payments` function (service role) can change the payment columns.
 
 ## Pieces
 
-- `supabase/migrations/017_payments.sql`: `stripe_customers` (rider's Stripe customer and saved
-  card, readable by that rider only) and payment columns on `ride_offers`.
-- `supabase/functions/payments/index.ts`: the Edge Function, with the actions `setup`, `card`,
-  `hold` and `settle`. It is the only place that knows the Stripe secret key.
-- App: `@stripe/stripe-react-native` for the payment sheet (card and Google Pay), a "Payment"
-  row on Profile, the card check before a rider sends a request, hold and settle calls after
-  accept, finish and cancel, and the payment status on booking cards and in the Wallet.
+- `supabase/migrations/017_payments.sql`: payment columns on `ride_offers`, `request_quote`,
+  `send_offer_paid`, `send_offer` closed to the app, and `cancel_booking` allowing a rider to
+  cancel after the start (marked `riderCancelledAt` so it is charged).
+- `supabase/functions/payments/index.ts`: the Edge Function (`prepare`, `send`, `settle`). It is
+  the only place that knows the Stripe secret key.
+- App: `@stripe/stripe-react-native` for Google Pay, the send button and its wording, settle
+  calls after each change, a Cancel trip button for riders during a trip, the 7-day limit when
+  searching, and the payment status on the waiting screen, booking card and Wallet.
+
+## Open question
+
+- **Drivers accepting a searching rider directly** (without a request from that rider): no hold
+  exists, because the rider never confirmed Google Pay. Options: (a) drivers can only accept
+  riders who sent them a request, (b) such bookings ask the rider to confirm Google Pay on their
+  trip card, and stay unpaid until they do.
 
 ## Not included
 
 - Paying drivers out (needs Stripe Connect and identity checks for each driver). The Wallet shows
   what each driver earned.
-- Real money. Switching to live keys needs a verified Stripe business account.
-- Webhooks. The function records each result from Stripe's reply; a webhook can be added later to
-  catch changes made outside the app.
+- Real money. Live keys need a verified Stripe business account.
+- Webhooks. The function records each result from Stripe's reply.
+- Cards typed into the app. Google Pay only.
 
 ## Setup (done by the project owner)
 
-1. **Stripe account.** Sign up at stripe.com. Stay in test mode. From Developers → API keys, copy
-   the publishable key (`pk_test_...`) and the secret key (`sk_test_...`).
-2. **Migration.** Run `supabase/migrations/017_payments.sql` in the Supabase SQL editor.
-3. **Secret.** In Supabase: Project settings → Edge Functions → Secrets, add
-   `STRIPE_SECRET_KEY` = the `sk_test_...` key.
-4. **Deploy the function.** Either with the Supabase CLI:
-   `npx supabase login`, then `npx supabase functions deploy payments --project-ref <your ref>`,
-   or in the dashboard: Edge Functions → Deploy a new function → name `payments`, paste
-   `supabase/functions/payments/index.ts`.
+1. **Stripe account.** Sign up at stripe.com and stay in test mode. From Developers → API keys,
+   copy the publishable key (`pk_test_...`) and the secret key (`sk_test_...`).
+2. **Migration.** Run `supabase/migrations/017_payments.sql` in the Supabase SQL editor, at the
+   same time as installing the app update: after it runs, older app builds can no longer send
+   requests.
+3. **Secret.** In Supabase: Edge Functions → Secrets, add `STRIPE_SECRET_KEY` = the `sk_test_...`
+   key.
+4. **Deploy the function.** Either `npx supabase login`, then
+   `npx supabase functions deploy payments --project-ref <your ref>`, or in the dashboard: Edge
+   Functions → Deploy a new function → name `payments`, paste `supabase/functions/payments/index.ts`.
 5. **App key.** Add `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...` to `.env.local`.
 6. **Rebuild.** The Stripe library has native code, so the development build is rebuilt once with
    `npm run android` on the emulator and the phone.
 
 ## Testing
 
-- Card that works: `4242 4242 4242 4242`, any future date, any CVC, any postal code.
-- Card that is declined: `4000 0000 0000 0002`.
-- Card that needs extra authentication (cannot be held without the rider present):
-  `4000 0027 6000 3184`.
-- Google Pay: in test mode the sheet offers Google Pay with test cards when the phone has Google
-  Pay set up.
-- Check each result in the Stripe dashboard under Payments (test mode).
+- Google Pay in test mode: the phone needs Google Pay set up with any card; Stripe's test mode
+  uses Google's test environment, so the card is never charged.
+- Check each hold, charge and release in the Stripe dashboard under Payments (test mode).
