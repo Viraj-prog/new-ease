@@ -40,6 +40,7 @@ function DrawerContent(props: DrawerContentComponentProps) {
     { route: 'delivery', label: 'Delivery', icon: (c) => <Ionicons name='bag-handle-outline' size={24} color={c} /> },
     { route: 'rides', label: 'Scheduled Trips', icon: (c) => <Icon name='calendar' color={c} /> },
     { route: 'saved-trips', label: 'Saved Trips', icon: (c) => <Icon name='saved-bookmark' color={c} /> },
+    { route: 'wallet', label: 'Wallet', icon: (c) => <Icon name='billing-card' color={c} /> },
     { route: 'profile', label: 'Profile', icon: (c) => <Icon name='profile' color={c} /> },
   ];
 
