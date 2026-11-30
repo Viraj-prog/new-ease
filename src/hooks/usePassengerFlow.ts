@@ -13,6 +13,7 @@ import {
   type Result,
 } from '@/lib/rides';
 import { getRoute } from '@/lib/routing';
+import { BACKUP_CHECK_MS, useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 function mergeOfferStatuses(
@@ -49,7 +50,17 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
     acceptedRef.current = onAccepted;
   });
 
-  // A request can be accepted directly or through any of its outstanding offers.
+  // A request can be accepted directly or through any of its outstanding offers. A live change to
+  // the request or its offers checks at once; the timer is a backup.
+  const checkNow = useRef<() => void>(() => {});
+  useLiveRefresh(
+    requestId ? `rider-${requestId}` : null,
+    [
+      { table: 'ride_offers', filter: `requestId=eq.${requestId}` },
+      { table: 'ride_requests', filter: `id=eq.${requestId}` },
+    ],
+    () => checkNow.current(),
+  );
   useEffect(() => {
     if (!requestId) return;
     const id = requestId;
@@ -79,8 +90,10 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
     }
 
     void check();
-    const t = setInterval(check, 8000);
+    checkNow.current = () => void check();
+    const t = setInterval(check, BACKUP_CHECK_MS);
     return () => {
+      checkNow.current = () => {};
       cancelled = true;
       clearInterval(t);
     };

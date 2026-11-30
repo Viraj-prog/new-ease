@@ -51,7 +51,7 @@ Run lint and typecheck before declaring any task done, and fix what they report.
 1. If a requirement is unclear, ask the user. Do not guess.
 2. **You cannot reach the Supabase database.** Never assume a schema change has been applied.
    - Write each change as a new script in `supabase/migrations/`, named `NNN_short_description.sql`
-     with the next free number (`015` is the latest).
+     with the next free number (`016` is the latest).
    - Make it safe to run more than once (`if not exists`, `create or replace`,
      `drop ... if exists`), and say at the top what it does and which script must run first.
    - Tell the user exactly which file to run in the Supabase SQL editor, then wait for them to
@@ -149,7 +149,9 @@ by itself.
   arrival.
 - Driver cancels before the start: riders go back to searching. After the start: riders not yet
   dropped off are cancelled for good, and those dropped off stay completed.
-- The app checks for changes every 10 seconds while open. There are no push notifications.
+- Changes arrive live while the app is open: `hooks/useLiveRefresh.ts` listens to Supabase Realtime
+  on `rides`, `ride_requests` and `ride_offers` (migration 016) and refreshes at once, with a
+  30-second timed check as a backup. There are no push notifications.
 
 `docs/trip-flow-plan.md` holds the decisions behind these rules and the test record.
 
@@ -163,7 +165,7 @@ by itself.
 - Functions the app calls: `become_driver`, `send_offer`, `accept_request`, `decline_offer`,
   `save_plan`, `cancel_booking`, `cancel_ride`, `start_trip`, `mark_stop`, `finish_trip`,
   `end_trip_early`.
-- Scripts `001` to `015` in `supabase/migrations/` have all been run.
+- Scripts `001` to `016` in `supabase/migrations/` have all been run.
 
 ### Placeholders and known gaps
 

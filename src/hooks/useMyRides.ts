@@ -10,8 +10,9 @@ import {
   type OpenSearch,
   type PostedRide,
 } from '@/lib/rides';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { BACKUP_CHECK_MS, useLiveRefresh } from '@/hooks/useLiveRefresh';
+import { useFocusEffect, useIsFocused } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 
 // The Rides tab: trips the user posted as a driver, and rides they booked as a passenger.
 export function useMyRides(userId: string | undefined, watchPending: boolean) {
@@ -44,14 +45,22 @@ export function useMyRides(userId: string | undefined, watchPending: boolean) {
     }
   }, [userId]);
 
-  // Keep Pending current while it is showing.
+  // Keep Pending current while it is showing: at once on a live change, and on a slower timer as a
+  // backup. Row-level security limits offers and requests to the user's own.
+  const focused = useIsFocused();
+  const checkNow = useRef<() => void>(() => {});
+  useLiveRefresh(
+    focused && watchPending && userId ? `pending-${userId}` : null,
+    [{ table: 'ride_offers' }, { table: 'ride_requests', filter: `passengerId=eq.${userId}` }, { table: 'rides' }],
+    () => checkNow.current(),
+  );
   useFocusEffect(
     useCallback(() => {
       void reload();
       if (!watchPending || !userId) return;
       let active = true;
       let checking = false;
-      const timer = setInterval(async () => {
+      const check = async () => {
         if (checking) return;
         checking = true;
         try {
@@ -70,8 +79,11 @@ export function useMyRides(userId: string | undefined, watchPending: boolean) {
         } finally {
           checking = false;
         }
-      }, 10000);
+      };
+      checkNow.current = () => void check();
+      const timer = setInterval(check, BACKUP_CHECK_MS);
       return () => {
+        checkNow.current = () => {};
         active = false;
         clearInterval(timer);
       };

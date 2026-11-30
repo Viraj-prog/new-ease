@@ -13,6 +13,7 @@ import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { BACKUP_CHECK_MS, useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useDrawerStatus } from 'expo-router/drawer';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -70,12 +71,22 @@ export default function RideRequestsScreen() {
 
   useFocusEffect(useCallback(() => {
     void reload();
-    const timer = setInterval(reload, 10000);
+    const timer = setInterval(reload, BACKUP_CHECK_MS);
     return () => {
       clearInterval(timer);
       loadRevision.current += 1;
     };
   }, [reload]));
+
+  useLiveRefresh(
+    focused && rideId ? `requests-${rideId}` : null,
+    [
+      { table: 'ride_offers', filter: `rideId=eq.${rideId}` },
+      { table: 'rides', filter: `rideId=eq.${rideId}` },
+      { table: 'ride_requests', filter: 'status=eq.open' },
+    ],
+    () => void reload(),
+  );
 
   const respond = useCallback(async (request: Req, accept: boolean) => {
     if (!rideId || !userId || busy) return;

@@ -1,10 +1,10 @@
 import { useNotify } from '@/lib/notify';
 import { secureStorage } from '@/lib/secureStorage';
 import { loadSnapshot, nameEvent, tripEvents, type Snapshot } from '@/lib/tripUpdates';
-import { useEffect } from 'react';
+import { BACKUP_CHECK_MS, useLiveRefresh } from '@/hooks/useLiveRefresh';
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
-const CHECK_MS = 10000;
 
 // Tells the user what the other people on their trips have done, on whatever screen they are on:
 // a request accepted, declined, withdrawn or new, a cancellation, a trip started or finished. The
@@ -13,6 +13,14 @@ const CHECK_MS = 10000;
 // notice: the user stays on the page they are on.
 export function useTripUpdates(userId: string | undefined) {
   const notify = useNotify();
+  // A live change to any of the user's trips, searches or requests checks at once. Row-level
+  // security limits offers and requests to the user's own; trips are narrowed by the check itself.
+  const checkNow = useRef<() => void>(() => {});
+  useLiveRefresh(
+    userId ? `updates-${userId}` : null,
+    [{ table: 'ride_offers' }, { table: 'ride_requests', filter: `passengerId=eq.${userId}` }, { table: 'rides' }],
+    () => checkNow.current(),
+  );
 
   useEffect(() => {
     if (!userId) return;
@@ -58,12 +66,14 @@ export function useTripUpdates(userId: string | undefined) {
     }
 
     void check();
-    const interval = setInterval(check, CHECK_MS);
+    checkNow.current = () => void check();
+    const interval = setInterval(check, BACKUP_CHECK_MS);
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') void check();
     });
     return () => {
       stopped = true;
+      checkNow.current = () => {};
       clearInterval(interval);
       subscription.remove();
     };

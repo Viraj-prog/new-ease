@@ -1,14 +1,22 @@
 import { errText } from '@/lib/places';
 import { loadBookedRides, type BookedRide } from '@/lib/rides';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { BACKUP_CHECK_MS, useLiveRefresh } from '@/hooks/useLiveRefresh';
+import { useCallback, useRef, useState } from 'react';
 
-// Rider: the request still waiting on a driver's answer, for the banner on Home. Checked every
-// 10 seconds while Home is showing, like the rest of the app.
+// Rider: the request still waiting on a driver's answer, for the card on Home. Updated as soon as
+// the request or its offers change, with a slower timed check as a backup.
 export function useWaitingRequest(userId: string | undefined, enabled: boolean) {
   const [waiting, setWaiting] = useState<BookedRide | null>(null);
   // How many drivers the rider is waiting on in all.
   const [count, setCount] = useState(0);
+  const checkNow = useRef<() => void>(() => {});
+  // Row-level security limits these to the rider's own requests and offers.
+  useLiveRefresh(
+    userId && enabled ? `waiting-${userId}` : null,
+    [{ table: 'ride_offers' }, { table: 'ride_requests', filter: `passengerId=eq.${userId}` }],
+    () => checkNow.current(),
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -36,8 +44,10 @@ export function useWaitingRequest(userId: string | undefined, enabled: boolean) 
         }
       }
       void check();
-      const timer = setInterval(check, 10000);
+      checkNow.current = () => void check();
+      const timer = setInterval(check, BACKUP_CHECK_MS);
       return () => {
+        checkNow.current = () => {};
         active = false;
         clearInterval(timer);
       };

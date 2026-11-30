@@ -13,6 +13,7 @@ import {
 } from '@/lib/rides';
 import { bookedStops, markStop, type StopMark } from '@/lib/stopProgress';
 import { useFocusEffect, useIsFocused } from 'expo-router';
+import { BACKUP_CHECK_MS, useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDriverRequestEstimates } from './useDriverRequestEstimates';
 
@@ -162,12 +163,23 @@ export function useDriverFlow(userId: string | undefined, active = true) {
   useFocusEffect(useCallback(() => {
     if (!tripId || !active) return;
     void refreshRequests(tripId);
-    const t = setInterval(() => void refreshRequests(tripId), 10000);
+    const t = setInterval(() => void refreshRequests(tripId), BACKUP_CHECK_MS);
     return () => {
       loadRevision.current += 1;
       clearInterval(t);
     };
   }, [active, refreshRequests, tripId]));
+
+  // Live: this trip's requests and stops, and riders starting or closing a search nearby.
+  useLiveRefresh(
+    tripId && active && focused ? `driver-${tripId}` : null,
+    [
+      { table: 'ride_offers', filter: `rideId=eq.${tripId}` },
+      { table: 'rides', filter: `rideId=eq.${tripId}` },
+      { table: 'ride_requests', filter: 'status=eq.open' },
+    ],
+    () => { if (tripId) void refreshRequests(tripId); },
+  );
 
   async function respond(req: Req, accept: boolean) {
     if (!trip || trip.status !== 'scheduled' || !userId || responding) return false;
