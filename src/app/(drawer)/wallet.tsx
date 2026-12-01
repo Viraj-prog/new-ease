@@ -51,7 +51,6 @@ export default function WalletScreen() {
         }}
       >
         <Text style={styles.title}>Wallet</Text>
-        <Text style={styles.sub}>Fares from your completed trips. Riders are charged when a trip ends. Payouts to drivers are not set up yet.</Text>
 
         {!!error && <InlineNotice style={styles.notice} message={`Your trips could not load (${error}).`} />}
         {!summary && !error && <ActivityIndicator style={styles.loading} color={colors.brand} />}
@@ -113,8 +112,8 @@ export default function WalletScreen() {
 const makeStyles = (c: Colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
-    title: { fontFamily: fonts.titleSemibold, fontSize: 28, color: c.text },
-    sub: { fontFamily: fonts.regular, fontSize: 14, color: c.textSecondary, marginTop: 4, marginBottom: 18 },
+    // The gap the line under it used to leave, so the cards stay where they were.
+    title: { fontFamily: fonts.titleSemibold, fontSize: 28, color: c.text, marginBottom: 18 },
     notice: { marginBottom: 14 },
     loading: { marginTop: 24 },
     totals: { flexDirection: 'row', gap: 12 },
