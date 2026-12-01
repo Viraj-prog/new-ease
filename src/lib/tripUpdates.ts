@@ -7,11 +7,15 @@ import { supabase } from '@/lib/supabase';
 type OfferState = {
   // 'rider' = the user's own request; 'driver' = a request on the user's ride.
   side: 'rider' | 'driver';
+  // A ride, or a delivery order on a delivery trip.
+  delivery: boolean;
   offer: string;
   ride: string;
   byDriver: boolean;
   noShow: boolean;
   endedEarly: boolean;
+  // Delivery orders: the driver marked it delivered.
+  dropped: boolean;
   destination: string;
   // The driver's id (rider side) or the passenger's id (driver side), for the name.
   otherId: string;
@@ -25,7 +29,7 @@ export type TripEvent = {
   subtitle: string;
   // Whose name replaces "{name}" in the text, and what to call them if it cannot be read.
   otherId: string;
-  otherAs: 'your driver' | 'a passenger';
+  otherAs: 'your driver' | 'a passenger' | 'a customer';
   // Lower shows first when several things happened at once.
   order: number;
 };
@@ -38,16 +42,17 @@ type OfferRow = {
   status: string;
   cancelledByDriver: boolean;
   noShowAt: string | null;
+  droppedOffAt: string | null;
   ride_requests: { passengerId: string };
-  rides: { driverId: string; status: string; driverEndLocation: string; endedEarlyAt: string | null };
+  rides: { kind: string | null; driverId: string; status: string; driverEndLocation: string; endedEarlyAt: string | null };
 };
 
 export async function loadSnapshot(userId: string): Promise<Snapshot> {
   const since = new Date(Date.now() - WINDOW_MS).toISOString();
   const query = () => supabase
     .from('ride_offers')
-    .select(`id, status, cancelledByDriver, noShowAt, ride_requests!inner(passengerId),
-             rides!inner(driverId, status, driverEndLocation, departAt, endedEarlyAt)`)
+    .select(`id, status, cancelledByDriver, noShowAt, droppedOffAt, ride_requests!inner(passengerId),
+             rides!inner(kind, driverId, status, driverEndLocation, departAt, endedEarlyAt)`)
     .gte('rides.departAt', since);
   const [asRider, asDriver] = await Promise.all([
     query().eq('ride_requests.passengerId', userId),
@@ -61,11 +66,13 @@ export async function loadSnapshot(userId: string): Promise<Snapshot> {
     for (const r of rows) {
       snapshot[`${side}:${r.id}`] = {
         side,
+        delivery: r.rides.kind === 'delivery',
         offer: r.status,
         ride: r.rides.status,
         byDriver: r.cancelledByDriver,
         noShow: !!r.noShowAt,
         endedEarly: !!r.rides.endedEarlyAt,
+        dropped: !!r.droppedOffAt,
         destination: r.rides.driverEndLocation,
         otherId: side === 'rider' ? r.rides.driverId : r.ride_requests.passengerId,
       };
@@ -80,6 +87,7 @@ export async function loadSnapshot(userId: string): Promise<Snapshot> {
 function riderEvent(was: OfferState | undefined, now: OfferState): TripEvent | null {
   const event = (kind: TripEvent['kind'], title: string, subtitle: string, order: number): TripEvent =>
     ({ kind, title, subtitle, order, otherId: now.otherId, otherAs: 'your driver' });
+  if (now.delivery) return orderEvent(was, now, event);
 
   if (now.noShow && !was?.noShow) {
     return event('alert', 'Marked as a no show', `Your booking for the trip to ${now.destination} was cancelled.`, 0);
@@ -110,12 +118,45 @@ function riderEvent(was: OfferState | undefined, now: OfferState): TripEvent | n
   return null;
 }
 
+// What the driver did to one of the customer's delivery orders.
+function orderEvent(
+  was: OfferState | undefined,
+  now: OfferState,
+  event: (kind: TripEvent['kind'], title: string, subtitle: string, order: number) => TripEvent,
+): TripEvent | null {
+  if (now.byDriver && !was?.byDriver) {
+    return event('alert', 'Your driver cancelled', 'Your order was cancelled and your hold released.', 0);
+  }
+  if (now.offer === 'accepted') {
+    if (was?.offer !== 'accepted') return event('success', 'Order accepted', '{name} will deliver your order', 2);
+    if (now.dropped && !was.dropped) return event('success', 'Your order was delivered', '{name} dropped it off', 1);
+    if (now.ride === 'in_progress' && was.ride !== 'in_progress') {
+      return event('success', 'Your order is on the way', '{name} left the store', 1);
+    }
+  }
+  if (now.offer === 'declined' && was?.offer === 'pending') {
+    return event('alert', '{name} can’t take your order', 'Your hold was released. Nothing was charged.', 1);
+  }
+  return null;
+}
+
 // What a rider did on one of the user's rides.
 function driverEvent(was: OfferState | undefined, now: OfferState): TripEvent | null {
   const event = (kind: TripEvent['kind'], title: string, subtitle: string, order: number): TripEvent =>
-    ({ kind, title, subtitle, order, otherId: now.otherId, otherAs: 'a passenger' });
+    ({ kind, title, subtitle, order, otherId: now.otherId, otherAs: now.delivery ? 'a customer' : 'a passenger' });
   const live = now.ride === 'scheduled' || now.ride === 'in_progress';
   if (!live) return null;
+
+  if (now.delivery) {
+    if (now.offer === 'pending' && was?.offer !== 'pending') {
+      return event('success', 'New order', `{name} ordered on your delivery trip to ${now.destination}`, 1);
+    }
+    if (now.offer === 'cancelled' && !now.byDriver) {
+      if (was?.offer === 'accepted') return event('alert', 'An order was cancelled', `It is off your trip to ${now.destination}.`, 0);
+      if (was?.offer === 'pending') return event('alert', 'An order was withdrawn', `For your trip to ${now.destination}.`, 2);
+    }
+    return null;
+  }
 
   if (now.offer === 'pending' && was?.offer !== 'pending') {
     return event('success', 'New trip request', `{name} wants to join your trip to ${now.destination}`, 1);

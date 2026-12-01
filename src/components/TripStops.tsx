@@ -2,7 +2,9 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import Icon from '@/components/Icon';
 import PressButton from '@/components/PressButton';
 import type { PickupStop } from '@/lib/pickupPlanner';
+import type { TripKind } from '@/lib/rides';
 import type { BookedStop, StopMark } from '@/lib/stopProgress';
+import { tripWords } from '@/lib/tripWords';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
@@ -11,8 +13,8 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 export type NamedStop = BookedStop & { name: string };
 
-export const stopTitle = (type: PickupStop['type'], name: string) =>
-  `${type === 'pickup' ? 'Pick up' : 'Drop off'} ${name}`;
+export const stopTitle = (type: PickupStop['type'], name: string, kind: TripKind = 'ride') =>
+  tripWords(kind).stop(type, name);
 
 type NextProps = {
   stops: NamedStop[];
@@ -22,10 +24,12 @@ type NextProps = {
   // Finish the trip: the main action once every stop is done, or when nobody is booked.
   onFinish: () => void;
   finishing?: boolean;
+  kind?: TripKind;
 };
 
 // The first stop still to do on a trip under way, with the buttons that record what happened.
-export function NextStop({ stops, busy, onMark, onFinish, finishing }: NextProps) {
+export function NextStop({ stops, busy, onMark, onFinish, finishing, kind = 'ride' }: NextProps) {
+  const words = tripWords(kind);
   const { colors } = useTheme();
   const styles = makeStyles(colors);
   // The passenger being confirmed as a no show.
@@ -35,7 +39,7 @@ export function NextStop({ stops, busy, onMark, onFinish, finishing }: NextProps
   if (!next) {
     return (
       <View style={styles.card}>
-        <Text style={styles.label}>{stops.length ? 'All stops done' : 'No passengers booked'}</Text>
+        <Text style={styles.label}>{stops.length ? 'All stops done' : words.noneBooked}</Text>
         <Text style={styles.title}>Finish the trip when you arrive.</Text>
         <View style={styles.row}>
           <PressButton
@@ -56,9 +60,9 @@ export function NextStop({ stops, busy, onMark, onFinish, finishing }: NextProps
   return (
     <View style={styles.card}>
       <Text style={styles.label}>Next stop</Text>
-      <Text style={styles.title}>{stopTitle(next.stop.type, next.name)}</Text>
+      <Text style={styles.title}>{stopTitle(next.stop.type, next.name, kind)}</Text>
       <View style={styles.row}>
-        {pickup && (
+        {pickup && !words.delivery && (
           <PressButton
             ghost
             style={[styles.button, styles.quiet]}
@@ -77,7 +81,7 @@ export function NextStop({ stops, busy, onMark, onFinish, finishing }: NextProps
         >
           {busy && busy !== 'no_show'
             ? <ActivityIndicator color={colors.onBrand} />
-            : <Text style={styles.mainText}>{pickup ? 'Picked up' : 'Dropped off'}</Text>}
+            : <Text style={styles.mainText}>{pickup ? 'Picked up' : words.dropped}</Text>}
         </PressButton>
       </View>
 
@@ -98,7 +102,7 @@ export function NextStop({ stops, busy, onMark, onFinish, finishing }: NextProps
 }
 
 // Every stop on the trip, in order, with the finished ones ticked.
-export function StopChecklist({ stops }: { stops: NamedStop[] }) {
+export function StopChecklist({ stops, kind = 'ride' }: { stops: NamedStop[]; kind?: TripKind }) {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
 
@@ -110,14 +114,14 @@ export function StopChecklist({ stops }: { stops: NamedStop[] }) {
           key={`${s.stop.requestId}-${s.stop.type}`}
           style={styles.item}
           accessible
-          accessibilityLabel={`${stopTitle(s.stop.type, s.name)}, ${s.done ? 'done' : 'to do'}`}
+          accessibilityLabel={`${stopTitle(s.stop.type, s.name, kind)}, ${s.done ? 'done' : 'to do'}`}
         >
           <View style={styles.marker}>
             {s.done
               ? <Icon name='check-circle' size={18} color={colors.textSecondary} />
               : <View style={[styles.dot, { backgroundColor: s.stop.type === 'pickup' ? colors.brand : colors.alert }]} />}
           </View>
-          <Text style={[styles.itemText, s.done && styles.done]}>{stopTitle(s.stop.type, s.name)}</Text>
+          <Text style={[styles.itemText, s.done && styles.done]}>{stopTitle(s.stop.type, s.name, kind)}</Text>
         </View>
       ))}
     </View>

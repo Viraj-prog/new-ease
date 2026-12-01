@@ -1,6 +1,7 @@
 import Icon from '@/components/Icon';
 import StopsList from '@/components/StopsList';
-import type { CandidateEstimate, Req } from '@/lib/rides';
+import type { CandidateEstimate, Req, TripKind } from '@/lib/rides';
+import { tripWords } from '@/lib/tripWords';
 import { formatAddedDistance, formatDriverFare } from '@/lib/driverExtras';
 import InlineNotice from '@/components/InlineNotice';
 import { useTheme } from '@/lib/theme';
@@ -12,6 +13,7 @@ import PressButton from '@/components/PressButton';
 import { formatDivergence } from '@/lib/divergence';
 
 type Props = {
+  kind?: TripKind;
   startText: string;
   endText: string;
   mddKm: number;
@@ -43,10 +45,8 @@ type Props = {
 };
 
 // Which title the map chip above the sheet should show for the current state.
-export function tripTitle(request: Req | null, passengerCount: number) {
-  if (request) return 'Trip request';
-  if (passengerCount > 1) return `${passengerCount} passengers booked`;
-  return passengerCount ? 'Passenger booked' : 'Trip posted';
+export function tripTitle(request: Req | null, passengerCount: number, kind: TripKind = 'ride') {
+  return tripWords(kind).title(!!request, passengerCount);
 }
 
 const initialsOf = (name: string | null) =>
@@ -63,10 +63,11 @@ export default function TripSheet(p: Props) {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
 
+  const words = tripWords(p.kind ?? 'ride');
   const name = p.request?.passengerName ?? null;
   const avatar = colors.avatars[0];
 
-  const stops = <StopsList start={p.startText} end={p.endText} />;
+  const stops = <StopsList start={p.startText} end={p.endText} startLabel={words.delivery ? 'Store' : undefined} />;
 
   if (p.inProgress) {
     return (
@@ -119,8 +120,8 @@ export default function TripSheet(p: Props) {
             <Text style={[styles.avatarText, { color: avatar.fg }]}>{initialsOf(name)}</Text>
           </View>
           <View style={styles.personText}>
-            <Text style={styles.personName} numberOfLines={1}>{name ?? 'A passenger'}</Text>
-            <Text style={styles.personSub}>wants to join your trip</Text>
+            <Text style={styles.personName} numberOfLines={1}>{name ?? words.someone}</Text>
+            <Text style={styles.personSub}>{words.asking(r.itemCount)}</Text>
           </View>
           <Text style={styles.fare}>{formatDriverFare(r.fare)}</Text>
         </View>
@@ -172,8 +173,8 @@ export default function TripSheet(p: Props) {
                 <Text style={[styles.avatarText, { color: colour.fg }]}>{initialsOf(passenger.name)}</Text>
               </View>
               <View style={styles.personText}>
-                <Text style={styles.personName}>{passenger.name ?? 'Your passenger'}</Text>
-                <Text style={styles.personSub}>booked on your trip</Text>
+                <Text style={styles.personName}>{passenger.name ?? words.yours}</Text>
+                <Text style={styles.personSub}>{words.booked}</Text>
               </View>
             </View>
           );
@@ -190,10 +191,8 @@ export default function TripSheet(p: Props) {
       {stops}
       <View style={styles.empty}>
         <Icon name='users' size={24} color={colors.textSecondary} />
-        <Text style={styles.emptyTitle}>No passengers yet</Text>
-        <Text style={styles.emptyText}>
-          Riders within your {formatDivergence(p.mddKm)} divergence can request this trip.
-        </Text>
+        <Text style={styles.emptyTitle}>{words.noneYet}</Text>
+        <Text style={styles.emptyText}>{words.noneYetDetail(formatDivergence(p.mddKm))}</Text>
         {!!p.message && <Text style={styles.message}>{p.message}</Text>}
       </View>
       <View style={styles.divider} />

@@ -10,6 +10,7 @@ import {
   type Req,
   type Trip,
   type DriverRideState,
+  type TripKind,
 } from '@/lib/rides';
 import { bookedStops, markStop, type StopMark } from '@/lib/stopProgress';
 import { useFocusEffect, useIsFocused } from 'expo-router';
@@ -18,7 +19,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDriverRequestEstimates } from './useDriverRequestEstimates';
 
 // Driver side: post a trip, then see and answer passengers near the route.
-export function useDriverFlow(userId: string | undefined, active = true) {
+// `kind` picks which of the driver's trips this screen runs: rides on Home, delivery trips on the
+// delivery driving screen.
+export function useDriverFlow(userId: string | undefined, active = true, kind: TripKind = 'ride') {
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState('');
   const [trip, setTrip] = useState<Trip | null>(null);
@@ -78,6 +81,7 @@ export function useDriverFlow(userId: string | undefined, active = true) {
         when,
         mdd,
         pricePerKm,
+        kind,
       });
       if (!t) {
         setMsg('No road route found between those places.');
@@ -120,14 +124,14 @@ export function useDriverFlow(userId: string | undefined, active = true) {
         }
         clear();
       }
-      const t = await loadActiveTrip(userId);
+      const t = await loadActiveTrip(userId, kind);
       if (t) {
         setTrip((current) => current ?? t);
       }
     } catch (e) {
       console.error(e);
     }
-  }, [clear, userId]);
+  }, [clear, kind, userId]);
 
   // Check every time the Home screen comes back into view (in driver mode).
   useFocusEffect(

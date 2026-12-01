@@ -9,6 +9,11 @@ import { supabase } from './supabase';
 import { settlePayments } from './payments';
 
 export type RideStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
+// A trip carries riders, or delivery orders from the store (migration 019). Never both.
+export type TripKind = 'ride' | 'delivery';
+const asKind = (kind: unknown): TripKind => (kind === 'delivery' ? 'delivery' : 'ride');
+// What a delivery order holds: delivery item ids and how many of each.
+export type OrderLine = { id: string; qty: number };
 export type RidePlan = {
   stops: PickupStop[];
   points: Pt[];
@@ -30,6 +35,7 @@ export function isActiveRide(status: RideStatus) {
 // A trip a driver has posted, with the road route drawn for it.
 export type Trip = {
   rideId: string;
+  kind: TripKind;
   status: RideStatus;
   startText: string;
   endText: string;
@@ -47,6 +53,9 @@ export type Trip = {
 // A passenger request that falls near a driver's route.
 export type Req = {
   id: string;
+  kind: TripKind;
+  // Delivery orders: how many items, counting each unit.
+  itemCount: number | null;
   status: string;
   pickupKm: number;
   dropoffKm: number;
@@ -102,6 +111,7 @@ export async function postTrip(args: {
   when: Date;
   mdd: number;
   pricePerKm: number;
+  kind?: TripKind;
 }): Promise<Trip | null> {
   const r = await getRoute([args.start, args.end]);
   if (!r) return null;
@@ -110,6 +120,7 @@ export async function postTrip(args: {
     .from('rides')
     .insert({
       driverId: args.driverId,
+      kind: args.kind ?? 'ride',
       driverStartLocation: args.startText || 'Current location',
       driverEndLocation: args.endText,
       date: localDate(args.when),
@@ -132,6 +143,7 @@ export async function postTrip(args: {
 
   return {
     rideId: data.rideId,
+    kind: args.kind ?? 'ride',
     status: 'scheduled',
     startText: args.startText || 'Current location',
     endText: args.endText,
@@ -147,16 +159,17 @@ export async function postTrip(args: {
   };
 }
 
-const tripFields = 'rideId, status, driverStartLocation, driverEndLocation, route, tripMdd, departAt, pricePerKm, startLat, startLng, endLat, endLng, plan';
+const tripFields = 'rideId, kind, status, driverStartLocation, driverEndLocation, route, tripMdd, departAt, pricePerKm, startLat, startLng, endLat, endLng, plan';
 
 // Driver: the unfinished trip to show on Home. One under way comes first, then the next one that
 // is not long overdue, so a forgotten ride does not sit in front of today's.
-export async function loadActiveTrip(driverId: string): Promise<Trip | null> {
+export async function loadActiveTrip(driverId: string, kind: TripKind = 'ride'): Promise<Trip | null> {
   if (!isUuid(driverId)) return null;
   const { data, error } = await supabase
     .from('rides')
     .select(tripFields)
     .eq('driverId', driverId)
+    .eq('kind', kind)
     .in('status', activeRideStatuses)
     .order('departAt', { ascending: true });
   if (error) throw error;
@@ -182,6 +195,7 @@ export async function loadDriverTrip(rideId: string, driverId: string): Promise<
 
 function asTrip(data: {
   rideId: string;
+  kind?: string | null;
   status: RideStatus;
   driverStartLocation: string;
   driverEndLocation: string;
@@ -198,6 +212,7 @@ function asTrip(data: {
   if (!isUuid(data?.rideId) || !data.route?.points?.length) return null;
   return {
     rideId: data.rideId,
+    kind: asKind(data.kind),
     status: data.status,
     startText: data.driverStartLocation,
     endText: data.driverEndLocation,
@@ -227,13 +242,13 @@ export async function finishTrip(rideId: string) {
 // searching are not listed: a driver can only accept a rider who asked them, because the request
 // is what holds the rider's fare (migration 017).
 async function loadRequests(trip: Trip) {
-  const fields = `${planningFields}, departAt, directKm` as const;
+  const fields = `${planningFields}, departAt, directKm, orderItems` as const;
   const offers = await supabase.from('ride_offers')
     .select(`status, fare, pickedUpAt, droppedOffAt, ride_requests!inner(${fields})`)
     .eq('rideId', trip.rideId);
   if (offers.error) throw offers.error;
 
-  type RequestRow = PlanningRequest & { departAt: string | null; directKm: number | null };
+  type RequestRow = PlanningRequest & { departAt: string | null; directKm: number | null; orderItems: OrderLine[] | null };
   type OfferRow = {
     status: OfferStatus;
     fare: number | null;
@@ -257,6 +272,8 @@ async function loadRequests(trip: Trip) {
     if (c.zone === 'out' && status !== 'accepted') continue;
     found.push({
       id: r.id,
+      kind: asKind(r.kind),
+      itemCount: r.orderItems ? r.orderItems.reduce((n, line) => n + (Number(line.qty) || 0), 0) : null,
       status,
       pickup,
       passengerId: r.passengerId,
@@ -304,9 +321,10 @@ export async function declineRequest(rideId: string, requestId: string) {
   settlePayments({ requestId });
 }
 
-const planningFields = 'id, passengerId, pickupLat, pickupLng, dropoffLat, dropoffLng, directMin, status';
+const planningFields = 'id, kind, passengerId, pickupLat, pickupLng, dropoffLat, dropoffLng, directMin, status';
 type PlanningRequest = {
   id: string;
+  kind: string | null;
   passengerId: string;
   pickupLat: number;
   pickupLng: number;
@@ -317,7 +335,7 @@ type PlanningRequest = {
 };
 function pickPlanningFields(r: PlanningRequest): PlanningRequest {
   return {
-    id: r.id, passengerId: r.passengerId, pickupLat: r.pickupLat, pickupLng: r.pickupLng,
+    id: r.id, kind: r.kind, passengerId: r.passengerId, pickupLat: r.pickupLat, pickupLng: r.pickupLng,
     dropoffLat: r.dropoffLat, dropoffLng: r.dropoffLng, directMin: r.directMin, status: r.status,
   };
 }
@@ -396,14 +414,15 @@ async function buildPickupPlan(trip: Trip, requests: readonly PlanningRequest[])
     requestId: r.id,
     pickup: { lat: r.pickupLat, lng: r.pickupLng },
     dropoff: { lat: r.dropoffLat, lng: r.dropoffLng },
-    directMin: r.directMin ?? 0,
+    // An order waits in the car as long as the route needs: no ride-time limit for deliveries.
+    directMin: r.kind === 'delivery' ? Infinity : r.directMin ?? 0,
   }));
   const matrix = await getDrivingTimeMatrix(pickupPlanPoints(trip.start, trip.destination, passengers));
   if (matrix.kind === 'error') return { kind: 'retry', message: matrix.message };
 
   // Legacy bookings can lack a stored direct duration. Use their direct table leg.
   for (const [i, passenger] of passengers.entries()) {
-    if (requests[i].directMin !== null) continue;
+    if (requests[i].directMin !== null || requests[i].kind === 'delivery') continue;
     const direct = matrix.times[2 * i + 1][2 * i + 2];
     if (direct === null) return { kind: 'blocked', message: 'A passenger’s direct trip could not be routed.' };
     passenger.directMin = direct;
@@ -604,9 +623,13 @@ export async function saveRequest(args: {
   directKm: number;
   directMin: number;
   dropoffText: string;
+  kind?: TripKind;
+  orderItems?: OrderLine[];
 }): Promise<string> {
   const row = {
     passengerId: args.passengerId,
+    kind: args.kind ?? 'ride',
+    orderItems: args.orderItems ?? null,
     pickupLat: args.from.lat,
     pickupLng: args.from.lng,
     dropoffLat: args.to.lat,
@@ -647,6 +670,7 @@ export async function searchRides(
        drivers ( driverRating, mdd, users ( firstName, lastName ) )`,
     )
     .neq('driverId', userId)
+    .eq('kind', 'ride')
     // Rides that left a while ago are no longer offered.
     .gte('departAt', laterOf(a, searchCutoff()))
     .lte('departAt', b)
@@ -789,6 +813,7 @@ export async function loadOverdueRide(driverId: string, skip: ReadonlySet<string
 // A trip the driver posted.
 export type PostedRide = {
   rideId: string;
+  kind: TripKind;
   start: string;
   end: string;
   departAt: string | null;
@@ -801,6 +826,7 @@ export type PostedRide = {
 export type BookedRide = {
   requestId: string;
   rideId: string;
+  kind: TripKind;
   start: string;
   end: string;
   departAt: string | null;
@@ -812,7 +838,7 @@ export type BookedRide = {
 export async function loadPostedRides(driverId: string, includeHistory = false): Promise<PostedRide[]> {
   const query = supabase
     .from('rides')
-    .select('rideId, driverStartLocation, driverEndLocation, departAt, status')
+    .select('rideId, kind, driverStartLocation, driverEndLocation, departAt, status')
     .eq('driverId', driverId)
     .order('departAt', { ascending: true });
   const { data, error } = await (includeHistory ? query : query.in('status', activeRideStatuses));
@@ -839,6 +865,7 @@ export async function loadPostedRides(driverId: string, includeHistory = false):
 
   return rides.map((r) => ({
     rideId: r.rideId,
+    kind: asKind(r.kind),
     start: r.driverStartLocation,
     end: r.driverEndLocation,
     departAt: r.departAt,
@@ -854,7 +881,7 @@ export async function loadBookedRides(passengerId: string): Promise<BookedRide[]
     .from('ride_offers')
     .select(
       `requestId, status, ride_requests!inner(passengerId),
-       rides ( rideId, driverStartLocation, driverEndLocation, departAt, status,
+       rides ( rideId, kind, driverStartLocation, driverEndLocation, departAt, status,
                drivers ( driverRating, users ( firstName, lastName ) ) )`,
     )
     .eq('ride_requests.passengerId', passengerId);
@@ -865,6 +892,7 @@ export async function loadBookedRides(passengerId: string): Promise<BookedRide[]
     status: string;
     rides: {
       rideId: string;
+      kind: string | null;
       driverStartLocation: string;
       driverEndLocation: string;
       departAt: string | null;
@@ -884,6 +912,7 @@ export async function loadBookedRides(passengerId: string): Promise<BookedRide[]
     list.push({
       requestId: r.requestId,
       rideId: r.rides.rideId,
+      kind: asKind(r.rides.kind),
       start: r.rides.driverStartLocation,
       end: r.rides.driverEndLocation,
       departAt: r.rides.departAt,
@@ -905,6 +934,7 @@ export async function loadOpenSearches(passengerId: string): Promise<OpenSearch[
     .from('ride_requests')
     .select('id, departAt, dropoffText, ride_offers(status)')
     .eq('passengerId', passengerId)
+    .eq('kind', 'ride')
     .eq('status', 'open')
     .is('acceptedRideId', null)
     .gte('departAt', searchCutoff())
@@ -931,6 +961,7 @@ export async function cancelOtherSearches(passengerId: string, keepId: string, w
     .from('ride_requests')
     .select('id, ride_offers(status)')
     .eq('passengerId', passengerId)
+    .eq('kind', 'ride')
     .eq('status', 'open')
     .is('acceptedRideId', null)
     .neq('id', keepId)

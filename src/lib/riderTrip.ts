@@ -82,6 +82,8 @@ export async function loadRiderTrip(passengerId: string): Promise<RiderTrip | nu
                      drivers ( users ( firstName, lastName ) ) )`,
     )
     .eq('ride_requests.passengerId', passengerId)
+    // Delivery orders show on the Delivery page instead.
+    .eq('ride_requests.kind', 'ride')
     .eq('status', 'accepted')
     .in('rides.status', ['scheduled', 'in_progress'])
     .is('droppedOffAt', null)

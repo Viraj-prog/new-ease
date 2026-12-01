@@ -9,6 +9,7 @@ import { useNotify } from '@/lib/notify';
 import { errText } from '@/lib/places';
 import type { Req, Trip } from '@/lib/rides';
 import { endTripEarly } from '@/lib/stopProgress';
+import { tripWords } from '@/lib/tripWords';
 import { useState } from 'react';
 
 type Props = {
@@ -44,6 +45,7 @@ export default function DriverTripPanel(p: Props) {
   );
   // Every booked stop is marked (or nobody is booked): Finish trip becomes the main button.
   const allDone = driver.stops.every((s) => s.done);
+  const words = tripWords(trip.kind);
 
   async function endEarly() {
     setEnding(true);
@@ -74,6 +76,7 @@ export default function DriverTripPanel(p: Props) {
         />
       )}
       <TripSheet
+        kind={trip.kind}
         startText={trip.startText}
         endText={trip.endText}
         mddKm={trip.mdd}
@@ -95,9 +98,10 @@ export default function DriverTripPanel(p: Props) {
             onMark={driver.mark}
             onFinish={askFinish}
             finishing={finishing}
+            kind={trip.kind}
           />
         }
-        stopList={driver.stops.length ? <StopChecklist stops={driver.stops} /> : undefined}
+        stopList={driver.stops.length ? <StopChecklist stops={driver.stops} kind={trip.kind} /> : undefined}
         onFinish={allDone ? undefined : askFinish}
         onEndEarly={() => setConfirmEnd(true)}
         lifecycleActions={
@@ -121,9 +125,11 @@ export default function DriverTripPanel(p: Props) {
         title='Cancel this trip?'
         yesLabel='Cancel trip'
         noLabel='Keep trip'
-        message={driver.passengers.length
-          ? 'Passengers waiting or in your car will be cancelled and told. Anyone already dropped off stays completed.'
-          : 'This trip will move to History.'}
+        message={!driver.passengers.length
+          ? 'This trip will move to History.'
+          : words.delivery
+            ? 'Orders not yet delivered will be cancelled and those customers refunded. Delivered orders stay completed.'
+            : 'Passengers waiting or in your car will be cancelled and told. Anyone already dropped off stays completed.'}
         busy={ending}
         onYes={endEarly}
         onNo={() => setConfirmEnd(false)}

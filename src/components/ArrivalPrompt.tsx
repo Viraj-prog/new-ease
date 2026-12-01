@@ -1,4 +1,6 @@
 import PopupShell from '@/components/PopupShell';
+import type { TripKind } from '@/lib/rides';
+import { tripWords } from '@/lib/tripWords';
 import PressButton from '@/components/PressButton';
 import { stopTitle } from '@/components/TripStops';
 import type { Pt } from '@/lib/geo';
@@ -29,13 +31,15 @@ async function whereAmI(): Promise<Pt | null> {
 }
 
 type Arrival =
-  | { rideId: string; kind: 'pickup' | 'dropoff'; requestId: string; name: string }
+  | { rideId: string; kind: 'pickup' | 'dropoff'; requestId: string; name: string; tripKind: TripKind }
   | { rideId: string; kind: 'finish' };
 
 // Where the driver is now, if the trip under way has something to do here.
 async function findArrival(driverId: string): Promise<Arrival | null> {
-  const trip = await loadActiveTrip(driverId);
-  if (trip?.status !== 'in_progress') return null;
+  // A ride or a delivery trip, whichever is under way.
+  const trips = await Promise.all([loadActiveTrip(driverId, 'ride'), loadActiveTrip(driverId, 'delivery')]);
+  const trip = trips.find((t) => t?.status === 'in_progress');
+  if (!trip) return null;
   const here = await whereAmI();
   if (!here) return null;
 
@@ -45,7 +49,7 @@ async function findArrival(driverId: string): Promise<Arrival | null> {
   const next = stops.find((s) => !s.done);
   if (next && haversineKm(here, next.stop) <= ARRIVE_KM) {
     const name = await loadPassengerName(next.stop.requestId);
-    return { rideId: trip.rideId, kind: next.stop.type, requestId: next.stop.requestId, name };
+    return { rideId: trip.rideId, kind: next.stop.type, requestId: next.stop.requestId, name, tripKind: trip.kind };
   }
   return stops.every((s) => s.done) && haversineKm(here, trip.destination) <= ARRIVE_KM
     ? { rideId: trip.rideId, kind: 'finish' }
@@ -150,10 +154,12 @@ export default function ArrivalPrompt({ userId }: { userId: string | undefined }
     title = 'No show?';
     message = `${arrival.name}’s booking will be cancelled. This cannot be undone.`;
   } else {
-    title = stopTitle(arrival.kind, arrival.name);
+    title = stopTitle(arrival.kind, arrival.name, arrival.tripKind);
     message = arrival.kind === 'pickup'
       ? 'You are near this pickup. Is your passenger in the car?'
-      : 'You are near this drop-off. Has your passenger left the car?';
+      : arrival.tripKind === 'delivery'
+        ? 'You are near this drop-off. Have you handed over the order?'
+        : 'You are near this drop-off. Has your passenger left the car?';
   }
 
   return (
@@ -162,7 +168,7 @@ export default function ArrivalPrompt({ userId }: { userId: string | undefined }
       <Text style={styles.message}>{message}</Text>
       <View style={styles.actions}>
         {arrival.kind === 'finish' && button('Finish trip', () => finish(arrival.rideId), colors.success, colors.onSuccess)}
-        {arrival.kind === 'dropoff' && button('Dropped off', () => mark(arrival.requestId, 'dropped_off'), colors.brand, colors.onBrand)}
+        {arrival.kind === 'dropoff' && button(tripWords(arrival.tripKind).dropped, () => mark(arrival.requestId, 'dropped_off'), colors.brand, colors.onBrand)}
         {arrival.kind === 'pickup' && (confirmNoShow
           ? button('Cancel booking', () => mark(arrival.requestId, 'no_show'), colors.alert, colors.onAlert)
           : button('Picked up', () => mark(arrival.requestId, 'picked_up'), colors.brand, colors.onBrand))}

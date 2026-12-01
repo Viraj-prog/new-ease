@@ -8,11 +8,13 @@ import { tripEvents } from '@/lib/tripUpdates';
 type State = Snapshot[string];
 const base: State = {
   side: 'rider',
+  delivery: false,
   offer: 'pending',
   ride: 'scheduled',
   byDriver: false,
   noShow: false,
   endedEarly: false,
+  dropped: false,
   destination: 'West Edmonton Mall',
   otherId: 'someone',
 };
@@ -77,4 +79,29 @@ it('puts the most urgent notice first', () => {
     'rider:o1': { ...base, offer: 'cancelled', byDriver: true },
   };
   expect(titles(before, after)).toEqual(['Your driver cancelled', 'Trip Successfully Booked!']);
+});
+
+describe('delivery order notices', () => {
+  const order = (over: Partial<State> = {}) => rider({ delivery: true, ...over });
+  const trip = (over: Partial<State> = {}) => driver({ delivery: true, ...over });
+
+  it('tells the customer each step of their order', () => {
+    expect(titles(order(), order({ offer: 'accepted' }))).toEqual(['Order accepted']);
+    const accepted = order({ offer: 'accepted' });
+    expect(titles(accepted, order({ offer: 'accepted', ride: 'in_progress' }))).toEqual(['Your order is on the way']);
+    const started = order({ offer: 'accepted', ride: 'in_progress' });
+    expect(titles(started, order({ offer: 'accepted', ride: 'in_progress', dropped: true }))).toEqual(['Your order was delivered']);
+  });
+
+  it('tells the customer when the driver declines or cancels', () => {
+    expect(titles(order(), order({ offer: 'declined' }))).toEqual(['{name} can’t take your order']);
+    expect(titles(order({ offer: 'accepted' }), order({ offer: 'cancelled', byDriver: true })))
+      .toEqual(['Your driver cancelled']);
+  });
+
+  it('tells the driver about new and cancelled orders', () => {
+    expect(titles({}, trip())).toEqual(['New order']);
+    expect(titles(trip({ offer: 'accepted' }), trip({ offer: 'cancelled' }))).toEqual(['An order was cancelled']);
+    expect(titles(trip(), trip({ offer: 'cancelled' }))).toEqual(['An order was withdrawn']);
+  });
 });

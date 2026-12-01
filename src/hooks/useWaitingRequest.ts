@@ -32,7 +32,8 @@ export function useWaitingRequest(userId: string | undefined, enabled: boolean) 
         checking = true;
         try {
           const rows = await loadBookedRides(userId!);
-          const pending = rows.filter((r) => r.status === 'pending' && r.rideStatus === 'scheduled');
+          // Delivery orders show on the Delivery page instead.
+          const pending = rows.filter((r) => r.kind === 'ride' && r.status === 'pending' && r.rideStatus === 'scheduled');
           if (active) {
             setWaiting(pending[0] ?? null);
             setCount(pending.length);
