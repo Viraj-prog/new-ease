@@ -27,7 +27,7 @@ export const lightColors = {
 
   // action colours
   brand: '#1E90FF',
-  onBrand: '#04101A',
+  onBrand: '#FFFFFF',          // text on blue buttons; white, like Preview route
   toggleActiveText: '#FFFFFF', // text on the toggle's blue side (light menus)
   onPreview: '#FFFFFF',        // text on the "Preview route" button
   success: '#34D399',

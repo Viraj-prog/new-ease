@@ -227,7 +227,7 @@ export default function DeliveryScreen() {
   }
 
   const openCart = () => setStep({ name: 'cart' });
-  const holdLabel = (d: DeliveryMatch | undefined) => (d ? `Hold ${formatDriverFare(d.fare)} and order` : 'Choose a driver');
+  const holdLabel = (d: DeliveryMatch | undefined) => (d ? `Pay ${formatDriverFare(d.fare)}` : 'Choose a driver');
   const holdNote = `Items ${money(itemsTotal)} plus the driver's delivery fee. The total is held on your card and charged once it is delivered.`;
 
   return (
@@ -298,8 +298,7 @@ export default function DeliveryScreen() {
                 driver={best}
                 avatarIndex={avatarSlot(0)}
                 priceLabel='Total'
-                // Half the card's width, so the short form.
-                confirmLabel={`Hold ${formatDriverFare(best.fare)}`}
+                confirmLabel={holdLabel(best)}
                 awayText={leaves(best.departAt)}
                 sending={sendingId === best.rideId}
                 hasOthers={drivers.length > 1}

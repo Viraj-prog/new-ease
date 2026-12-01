@@ -21,6 +21,8 @@ export type RidePlan = {
   durationMin: number;
   passengerIds: string[];
 };
+// What the stop planner treats as an order's direct trip time: a day, so no limit applies.
+const ORDER_TIME_LIMIT_MIN = 24 * 60;
 const activeRideStatuses: RideStatus[] = ['scheduled', 'in_progress'];
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
@@ -415,8 +417,9 @@ async function buildPickupPlan(trip: Trip, requests: readonly PlanningRequest[])
     requestId: r.id,
     pickup: { lat: r.pickupLat, lng: r.pickupLng },
     dropoff: { lat: r.dropoffLat, lng: r.dropoffLng },
-    // An order waits in the car as long as the route needs: no ride-time limit for deliveries.
-    directMin: r.kind === 'delivery' ? Infinity : r.directMin ?? 0,
+    // An order waits in the car as long as the route needs: its limit is a full day, which no
+    // trip reaches. (The planner needs a finite number.)
+    directMin: r.kind === 'delivery' ? ORDER_TIME_LIMIT_MIN : r.directMin ?? 0,
   }));
   const matrix = await getDrivingTimeMatrix(pickupPlanPoints(trip.start, trip.destination, passengers));
   if (matrix.kind === 'error') return { kind: 'retry', message: matrix.message };
