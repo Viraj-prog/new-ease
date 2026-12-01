@@ -11,9 +11,9 @@ import {
   type OfferStatus,
   type Result,
 } from '@/lib/rides';
-import { formatCents, GOOGLE_PAY, prepareHold, sendPaidRequest, STRIPE_PUBLISHABLE_KEY } from '@/lib/payments';
+import { formatCents } from '@/lib/payments';
 import { getRoute } from '@/lib/routing';
-import { usePlatformPay } from '@stripe/stripe-react-native';
+import { useHoldAndSend } from '@/hooks/useHoldAndSend';
 import { BACKUP_CHECK_MS, useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -35,7 +35,7 @@ function mergeOfferStatuses(
 // Passenger side: search drivers, look at one, and ask for a ride.
 export function usePassengerFlow(userId: string | undefined, onAccepted?: (driverName: string) => void) {
   const notify = useNotify();
-  const { isPlatformPaySupported, confirmPlatformPayPayment } = usePlatformPay();
+  const holdAndSend = useHoldAndSend();
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState('');
   const [results, setResults] = useState<Result[]>([]);
@@ -263,32 +263,14 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
     sending.current = r.rideId;
     setSendingRideId(r.rideId);
     try {
-      // The fare is held on the rider's card with Google Pay before the request is sent. Closing
-      // Google Pay sends nothing and holds nothing.
-      // Without a publishable key Stripe is never set up, and opening Google Pay would crash the app.
-      if (!STRIPE_PUBLISHABLE_KEY) {
-        notify({ kind: 'alert', title: 'Payments are not set up', subtitle: 'The app has no Stripe key. Nothing was held.' });
-        return false;
-      }
-      if (!(await isPlatformPaySupported({ googlePay: { testEnv: GOOGLE_PAY.testEnv } }))) {
-        notify({ kind: 'alert', title: 'Google Pay is not set up', subtitle: 'Add a card to Google Wallet on this phone to send a request.' });
-        return false;
-      }
-      const hold = await prepareHold(requestId, r.rideId);
-      const { error: payError } = await confirmPlatformPayPayment(hold.clientSecret, { googlePay: GOOGLE_PAY });
-      if (payError) {
-        console.warn('Google Pay did not confirm the hold', payError.code, payError.message);
-        if (payError.code !== 'Canceled') {
-          notify({ kind: 'alert', title: 'Payment not confirmed', subtitle: `${payError.message} Nothing was charged.` });
-        }
-        return false;
-      }
-      await sendPaidRequest(hold.paymentIntentId);
+      // The fare is held on the rider's card with Google Pay before the request is sent.
+      const amount = await holdAndSend(requestId, r.rideId);
+      if (amount === null) return false;
       lastSentRequest.current = requestId;
       setOfferStatuses((current) => ({ ...current, [r.rideId]: current[r.rideId] ?? 'pending' }));
-      setHeldCents((current) => ({ ...current, [r.rideId]: hold.amount }));
+      setHeldCents((current) => ({ ...current, [r.rideId]: amount }));
       setMsg('');
-      notify({ kind: 'success', title: `${formatCents(hold.amount)} held`, subtitle: 'You are charged when the trip ends.' });
+      notify({ kind: 'success', title: `${formatCents(amount)} held`, subtitle: 'You are charged when the trip ends.' });
       return true;
     } catch (e) {
       console.error(e);
