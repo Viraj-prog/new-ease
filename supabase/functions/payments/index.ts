@@ -17,13 +17,13 @@
 // Supabase provides SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY itself.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import Stripe from 'npm:stripe@17';
+import { decide } from './rules.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '', { httpClient: Stripe.createFetchHttpClient() });
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const CURRENCY = 'cad';
 // Stripe's smallest charge in CAD.
 const MIN_CENTS = 50;
-const SEARCH_GRACE_MS = 60 * 60 * 1000;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -96,24 +96,6 @@ type OfferRow = {
 const offerFields = `id, status, "noShowAt", "riderCancelledAt", "paymentIntentId",
   rides!inner ( "rideId", "driverId", status ),
   ride_requests!inner ( "passengerId", status, "departAt" )`;
-
-// What should happen to one held booking now: keep holding, charge, or release.
-function decide(o: OfferRow, now = Date.now()): 'keep' | 'charge' | 'release' {
-  if (o.noShowAt || o.riderCancelledAt) return 'charge';
-  const ride = o.rides.status;
-  if (o.status === 'accepted') {
-    if (ride === 'completed') return 'charge';
-    if (ride === 'scheduled' || ride === 'in_progress') return 'keep';
-    return 'release';
-  }
-  if (o.status === 'pending') {
-    const expired = !!o.ride_requests.departAt && Date.parse(o.ride_requests.departAt) < now - SEARCH_GRACE_MS;
-    const open = o.ride_requests.status === 'open' || o.ride_requests.status === 'pending';
-    return ride === 'scheduled' && open && !expired ? 'keep' : 'release';
-  }
-  // Declined, taken by another driver, cancelled by the rider before the start, or by the driver.
-  return 'release';
-}
 
 async function setPayment(offerId: string, paymentStatus: string, paymentError: string | null = null) {
   const { error } = await admin.from('ride_offers')
