@@ -281,7 +281,8 @@ async function loadRequests(trip: Trip) {
       departAt: r.departAt ?? null,
       pickupKm: c.pickupKm,
       dropoffKm: c.dropoffKm,
-      fare: status === 'accepted' || trip.pricePerKm == null || r.directKm == null
+      // An order's fare is what was held: its items plus the fee, never the distance alone.
+      fare: status === 'accepted' || r.kind === 'delivery' || trip.pricePerKm == null || r.directKm == null
         ? fare : Math.round(trip.pricePerKm * r.directKm * 100) / 100,
       planning: pickPlanningFields(r),
     });
