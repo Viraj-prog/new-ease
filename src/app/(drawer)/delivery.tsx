@@ -298,7 +298,8 @@ export default function DeliveryScreen() {
                 driver={best}
                 avatarIndex={avatarSlot(0)}
                 priceLabel='Total'
-                confirmLabel={holdLabel(best)}
+                // Half the card's width, so the short form.
+                confirmLabel={`Hold ${formatDriverFare(best.fare)}`}
                 awayText={leaves(best.departAt)}
                 sending={sendingId === best.rideId}
                 hasOthers={drivers.length > 1}
