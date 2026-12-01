@@ -757,6 +757,8 @@ export default function TripScreen({ kind = 'ride' }: { kind?: TripKind }) {
         onSave={(price) => {
           setPricePerKm(price);
           setEditing(null);
+          // A notice such as "Enter a price per kilometre." no longer applies once a price is set.
+          clearDriverMessage();
         }}
         onClose={() => setEditing(null)}
       />
