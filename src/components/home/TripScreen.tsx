@@ -173,6 +173,14 @@ export default function TripScreen({ kind = 'ride' }: { kind?: TripKind }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tripId, view, sheetShown]);
 
+  // The delivery screen stays loaded after it is left, so each time it comes back into view on
+  // its form, the sheet is raised again. Waits a frame so the sheet has been laid out.
+  useFocusEffect(useCallback(() => {
+    if (!delivery || view !== 'plan' || preview) return;
+    const frame = requestAnimationFrame(() => sheetRef.current?.snapToIndex(SNAP.FULL));
+    return () => cancelAnimationFrame(frame);
+  }, [delivery, view, preview]));
+
   // Rider: look for drivers on the previewed route. The list takes over the screen when found.
   async function onFind() {
     Keyboard.dismiss();
@@ -583,7 +591,8 @@ export default function TripScreen({ kind = 'ride' }: { kind?: TripKind }) {
 
           <BottomSheet
             ref={sheetRef}
-            index={1}
+            // The delivery screen opens straight onto its form, at full height.
+            index={delivery && view === 'plan' ? SNAP.FULL : SNAP.MID}
             onChange={() => setSheetShown(true)}
             snapPoints={snapPoints}
             animatedPosition={sheetPosition}
