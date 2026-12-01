@@ -15,7 +15,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // One Wallet for riders and drivers: what they earned driving and spent riding, from the fares of
-// completed trips. Payments are not set up yet, so nothing here is charged.
+// completed trips. Riders are charged through Stripe (test mode); drivers are not paid out yet.
 export default function WalletScreen() {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
@@ -51,7 +51,7 @@ export default function WalletScreen() {
         }}
       >
         <Text style={styles.title}>Wallet</Text>
-        <Text style={styles.sub}>Fares from your completed trips. Payments are not set up yet.</Text>
+        <Text style={styles.sub}>Fares from your completed trips. Riders are charged when a trip ends. Payouts to drivers are not set up yet.</Text>
 
         {!!error && <InlineNotice style={styles.notice} message={`Your trips could not load (${error}).`} />}
         {!summary && !error && <ActivityIndicator style={styles.loading} color={colors.brand} />}
