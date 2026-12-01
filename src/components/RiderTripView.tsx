@@ -1,4 +1,5 @@
 import BackButton from '@/components/BackButton';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import MapTitleChip from '@/components/MapTitleChip';
 import PressButton from '@/components/PressButton';
 import { formatDriverDeparture } from '@/lib/driverExtras';
@@ -7,12 +8,16 @@ import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type Props = {
   trip: RiderTrip;
+  cancelling: boolean;
   onClose: () => void;
+  // Cancels the booking. Free before the trip starts; the full fare is charged after.
+  onCancel: () => void;
 };
 
 const initialsOf = (name: string) =>
@@ -22,13 +27,15 @@ type StepState = 'done' | 'now' | 'next';
 
 // Rider: how their booked trip is going, over the map with the driver's route. Opened from the
 // trip card on Home; it updates by itself as the driver starts the trip and marks the pickup.
-export default function RiderTripView({ trip, onClose }: Props) {
+export default function RiderTripView({ trip, cancelling, onClose, onCancel }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = makeStyles(colors);
   const stage = riderStage(trip);
   const stop = pickupStopNumber(trip.stops, trip.requestId);
   const pickedUp = stage === 'in_car' || stage === 'dropped_off';
+  const started = stage !== 'booked';
+  const [confirm, setConfirm] = useState(false);
 
   const steps: { label: string; state: StepState }[] = [
     { label: `Booked with ${trip.driverName}`, state: 'done' },
@@ -73,6 +80,8 @@ export default function RiderTripView({ trip, onClose }: Props) {
           </View>
         </View>
 
+        <Text style={styles.money}>Your fare is held on your card. You are charged when the trip ends.</Text>
+
         <View style={styles.steps}>
           {steps.map((s) => (
             <View key={s.label} style={styles.step}>
@@ -89,7 +98,28 @@ export default function RiderTripView({ trip, onClose }: Props) {
         <PressButton ghost style={styles.outline} onPress={onClose}>
           <Text style={styles.outlineText}>Back to Home</Text>
         </PressButton>
+        {stage !== 'dropped_off' && (
+          <Pressable hitSlop={8} onPress={() => setConfirm(true)} disabled={cancelling} style={styles.cancel}>
+            <Text style={styles.cancelText}>{cancelling ? 'Cancelling…' : 'Cancel trip'}</Text>
+          </Pressable>
+        )}
       </View>
+
+      <ConfirmDialog
+        visible={confirm}
+        title='Cancel this trip?'
+        message={started
+          ? 'Your driver has started the trip, so you will still be charged the full fare.'
+          : 'Your hold is released and nothing is charged.'}
+        yesLabel='Cancel trip'
+        noLabel='Keep trip'
+        busy={cancelling}
+        onYes={() => {
+          setConfirm(false);
+          onCancel();
+        }}
+        onNo={() => setConfirm(false)}
+      />
     </>
   );
 }
@@ -129,7 +159,8 @@ const makeStyles = (c: Colors) =>
     personText: { flex: 1, gap: 2 },
     name: { fontFamily: fonts.semibold, fontSize: 18, color: c.text },
     sub: { fontFamily: fonts.regular, fontSize: 14, color: c.textSecondary },
-    steps: { gap: 14, marginTop: 22, paddingHorizontal: 4 },
+    money: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: c.textSecondary, marginTop: 14, paddingHorizontal: 4 },
+    steps: { gap: 14, marginTop: 18, paddingHorizontal: 4 },
     step: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     nowDot: { width: 14, height: 14, borderRadius: 7, marginHorizontal: 4, backgroundColor: c.brand },
     stepText: { fontFamily: fonts.medium, fontSize: 16, color: c.text, flexShrink: 1 },
@@ -144,4 +175,6 @@ const makeStyles = (c: Colors) =>
       marginTop: 28,
     },
     outlineText: { fontFamily: fonts.semibold, fontSize: 17, color: c.text },
+    cancel: { alignSelf: 'center', marginTop: 16 },
+    cancelText: { fontFamily: fonts.semibold, fontSize: 15, color: c.alertText },
   });

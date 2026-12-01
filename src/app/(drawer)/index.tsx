@@ -22,6 +22,7 @@ import { SNAP, useHomeSheet } from '@/hooks/useHomeSheet';
 import { useWaitingRequest } from '@/hooks/useWaitingRequest';
 import { useRiderTrip } from '@/hooks/useRiderTrip';
 import { riderStage, riderStageNote } from '@/lib/riderTrip';
+import { formatDriverFare } from '@/lib/driverExtras';
 import { usePassengerFlow } from '@/hooks/usePassengerFlow';
 import { usePassengerResults } from '@/hooks/usePassengerResults';
 import { useRoleSwitch } from '@/hooks/useRoleSwitch';
@@ -32,7 +33,7 @@ import { homeMapContent } from '@/lib/homeMap';
 import { useNotify } from '@/lib/notify';
 import { pickDate, pickDateTime, pickTime } from '@/lib/pickDateTime';
 import { errText } from '@/lib/places';
-import { cancelPostedRide, type Req } from '@/lib/rides';
+import { cancelBooking, cancelPostedRide, type Req } from '@/lib/rides';
 import { useTheme } from '@/lib/theme';
 import { type Colors } from '@/styles/theme';
 import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
@@ -335,6 +336,9 @@ export default function HomeScreen() {
     backToPreview();
   }, [backToPreview, clearAll, fromBanner, reopened, setListOpen]);
 
+  // Rider: the fare of the driver picked in the list, for the "Hold $X and send request" button.
+  const chosenFare = passenger.results.find((r) => r.rideId === results.chosenId)?.fare ?? null;
+
   // Rider: the waiting screen, shown after a request is sent.
   const { waitingId, setWaitingId } = results;
   const waitingDriver = showResults && waitingId
@@ -350,6 +354,21 @@ export default function HomeScreen() {
   const [riderTripOpen, setRiderTripOpen] = useState(false);
   const showRiderTrip = riderTripOpen && !!riderTrip && !driverMode;
   const closeRiderTrip = useCallback(() => setRiderTripOpen(false), []);
+  // Rider: cancel their booking from the trip screen. The payments function charges or releases
+  // the hold, depending on whether the trip had started.
+  const [cancellingBooking, setCancellingBooking] = useState(false);
+  async function cancelRiderBooking(requestId: string) {
+    setCancellingBooking(true);
+    try {
+      await cancelBooking(requestId);
+      setRiderTripOpen(false);
+      notify({ kind: 'success', title: 'Trip cancelled' });
+    } catch (e) {
+      notify({ kind: 'alert', title: 'Could not cancel the trip', subtitle: errText(e) });
+    } finally {
+      setCancellingBooking(false);
+    }
+  }
   function openWaiting() {
     if (!waiting) return;
     setFromBanner(true);
@@ -486,7 +505,12 @@ export default function HomeScreen() {
       />
 
       {showRiderTrip && riderTrip ? (
-        <RiderTripView trip={riderTrip} onClose={closeRiderTrip} />
+        <RiderTripView
+          trip={riderTrip}
+          cancelling={cancellingBooking}
+          onClose={closeRiderTrip}
+          onCancel={() => void cancelRiderBooking(riderTrip.requestId)}
+        />
       ) : waitingDriver ? (
         <RequestWaiting
           driver={waitingDriver}
@@ -514,6 +538,8 @@ export default function HomeScreen() {
           onChoose={setChosenId}
           onBack={backFromDrivers}
           onConfirm={results.confirmChosen}
+          confirmLabel={chosenFare !== null ? `Hold ${formatDriverFare(chosenFare)} and send request` : undefined}
+          confirmNote='The fare is held on your card, not charged. You are charged when the trip ends.'
         />
       ) : (
         <>
