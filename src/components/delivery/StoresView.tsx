@@ -3,11 +3,17 @@ import { categorySlot, itemsByCategory, money, type Item, type Store } from '@/l
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
+import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // The store: its name, then a row of items for each category that scrolls sideways.
-export default function StoresView({ store, onPick }: { store: Store; onPick: (item: Item) => void }) {
+export default function StoresView({ store, top, onPick }: {
+  store: Store;
+  // Above the store's name: the customer's order, while one is active.
+  top?: ReactNode;
+  onPick: (item: Item) => void;
+}) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = makeStyles(colors);
@@ -17,6 +23,7 @@ export default function StoresView({ store, onPick }: { store: Store; onPick: (i
       contentContainerStyle={[styles.page, { paddingTop: insets.top + 72, paddingBottom: insets.bottom + 24 }]}
     >
       <View style={styles.head}>
+        {top && <View style={styles.top}>{top}</View>}
         <Text style={styles.title}>{store.name}</Text>
       </View>
       {itemsByCategory(store.items).map((group) => (
@@ -54,6 +61,7 @@ const makeStyles = (c: Colors) =>
     head: { paddingHorizontal: 20, marginBottom: 2 },
     // The same title as the Wallet.
     title: { fontFamily: fonts.titleSemibold, fontSize: 28, color: c.text },
+    top: { marginBottom: 18 },
     category: { fontFamily: fonts.titleSemibold, fontSize: 17, color: c.text, paddingHorizontal: 20 },
     // Vertical padding leaves room for the cards' shadows.
     row: { gap: 11, paddingHorizontal: 20, paddingTop: 11, paddingBottom: 14 },

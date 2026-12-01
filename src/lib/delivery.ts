@@ -1,4 +1,3 @@
-import type { Result } from '@/lib/rides';
 import { supabase } from '@/lib/supabase';
 
 export type Tint = 'blue' | 'red' | 'green';
@@ -54,8 +53,6 @@ export function itemsByCategory(items: Item[]): { category: string; items: Item[
   return [...groups].map(([category, list]) => ({ category, items: list }));
 }
 
-// A flat placeholder fee until delivery pricing is decided.
-export const DELIVERY_FEE = 4.99;
 
 export const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -70,29 +67,6 @@ export function cartLines(cart: Cart, stores: Store[]): CartLine[] {
 // Added up in cents, so prices like 1.89 do not drift.
 export const subtotalOf = (lines: CartLine[]) =>
   lines.reduce((sum, l) => sum + Math.round(l.item.price * 100) * l.qty, 0) / 100;
-
-// There are no delivery drivers in the database yet, so these are sample ones.
-const sample = (id: string, driverName: string, rating: number, pickupKm: number): Result => ({
-  rideId: id,
-  driverName,
-  rating,
-  // Not shown for deliveries.
-  departAt: '',
-  fare: null,
-  pickupKm,
-  dropoffKm: 0,
-  tripKm: 0,
-  tripMin: 0,
-  route: [],
-  start: { lat: 0, lng: 0 },
-  end: { lat: 0, lng: 0 },
-});
-
-export const SAMPLE_DRIVERS: Result[] = [
-  sample('delivery-driver-alex', 'Alex Chen', 4.9, 1.2),
-  sample('delivery-driver-priya', 'Priya Sharma', 4.8, 2.1),
-  sample('delivery-driver-marcus', 'Marcus Lee', 4.6, 0.8),
-];
 
 // ---- Catalogue ----
 

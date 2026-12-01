@@ -11,7 +11,7 @@ agreed on 2026-11-30; the database half is `supabase/migrations/019_delivery_ord
 | When | Scheduled trips only, leaving within 7 days (the card hold lasts 7 days) |
 | Store | One store, **Ease Market**. All catalogue items are sold by it |
 | Who asks whom | The customer sends an order to one driver; the driver accepts or declines |
-| Price | Items plus a flat **$4.99** fee, priced by the database from `delivery_items` |
+| Price | Items plus a **delivery fee**: the driver's price per km times the road distance from their store to the drop-off, priced by the database (migration 020) |
 | Driver's money | The driver buys the items at the store. The Wallet shows the whole order as earned (no payouts yet) |
 | Customer status | A chip at the top of the Delivery page with the order's **stage**. No live location |
 | Mixing | A delivery trip takes only orders, a ride only riders. A driver's trips still cannot overlap |
@@ -23,7 +23,7 @@ The same hold as rides (`docs/payments-plan.md`). The payments function needs no
 
 | What happens | Hold |
 | --- | --- |
-| Customer sends the order | Held: items + $4.99 |
+| Customer sends the order | Held: items + delivery fee |
 | Driver declines, or the order's time passes unanswered | Released |
 | Customer cancels before the trip starts | Released |
 | Driver cancels, before or after the start | Released |
@@ -38,6 +38,8 @@ finish, history, the Wallet, live updates and payments are all shared. Migration
 
 - the `kind` columns, and a refusal to mix kinds;
 - the order's price from the store's prices (`delivery_order_total`), so the app cannot set it;
+- (020) the delivery fee: the trip's price per km times the order's `directKm`, which the app
+  sets to the road distance from the driver's store to the drop-off when it sends the order;
 - one driver at a time per order, and the order takes the trip's time so it does not expire;
 - orders count as picked up when the trip starts, so the driver only marks **Delivered**;
 - the order cannot change after it is sent.
@@ -52,8 +54,8 @@ Everything reuses the existing pieces: `PlanForm`, `RoutePreview`, `TripSheet`, 
 
 1. **Driver button** at the top of the Delivery page, next to the cart. Choosing it the first time
    calls `become_driver()`, as choosing Driving does.
-2. **Plan sheet**: the plan form without the Driving | Riding toggle and without the price.
-   Start is labelled **Store**, End **Ending at**. Time and divergence as for rides.
+2. **Plan sheet**: the plan form without the Driving | Riding toggle. The start (the store) can be
+   left as Current location, as on Home. Time, divergence and price per km as for rides.
 3. **Preview** and **Post delivery trip**, as on Home.
 4. **The trip** on the Delivery page, like the driver's trip on Home: the route, orders waiting
    (the customer, drop-off, item count and total), **Accept** and **Decline**, and the stop list.
@@ -66,7 +68,7 @@ Everything reuses the existing pieces: `PlanForm`, `RoutePreview`, `TripSheet`, 
 2. **Drop-off** as now, then **Find driver**: delivery trips in the next 7 days whose route passes
    within the driver's divergence of the drop-off, soonest first. The samples go away.
 3. `DriverMatchCard` / `DriverList` with real drivers, their departure time and the order total;
-   the button reads **Hold $X and send order**, with the same note as rides.
+   the button reads **Hold $X and order**, with the same note as rides.
 4. Google Pay hold, then a waiting state like `RequestWaiting`.
 5. **Status chip** at the top of the Delivery page while an order is active:
    - Waiting on {driver}
@@ -90,7 +92,7 @@ The 1.5 times ride-time limit does not apply to orders.
 
 ## Build order
 
-1. Run migration 019 (you), and confirm.
+1. Run migrations 019 and 020 (you), and confirm.
 2. Driver: post a delivery trip from the Delivery page; Home and lists filter by kind.
 3. Customer: real search, hold and send, waiting state.
 4. Driver: orders on the trip, accept and decline, start, Delivered, finish.

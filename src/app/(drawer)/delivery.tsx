@@ -1,70 +1,82 @@
 import BackButton from '@/components/BackButton';
 import CartButton from '@/components/delivery/CartButton';
 import CartView from '@/components/delivery/CartView';
+import DriveButton from '@/components/delivery/DriveButton';
 import DropoffView from '@/components/delivery/DropoffView';
 import ItemView from '@/components/delivery/ItemView';
+import OrderChip from '@/components/delivery/OrderChip';
+import OrderView from '@/components/delivery/OrderView';
 import StoresView from '@/components/delivery/StoresView';
 import DriverList from '@/components/DriverList';
 import DriverMatchCard from '@/components/DriverMatchCard';
 import LoadingPopup from '@/components/LoadingPopup';
 import MenuButton from '@/components/MenuButton';
+import { useActiveOrder } from '@/hooks/useActiveOrder';
+import { useHoldAndSend } from '@/hooks/useHoldAndSend';
 import { useSavedTrips } from '@/hooks/useSavedTrips';
 import { useAuth } from '@/lib/auth';
 import {
   BUILT_IN,
   cartLines,
-  DELIVERY_FEE,
   loadCatalog,
   money,
-  SAMPLE_DRIVERS,
   subtotalOf,
   type Cart,
   type Item,
   type Store,
 } from '@/lib/delivery';
-import { avatarSlot, driverExtras } from '@/lib/driverExtras';
+import { placeOrder, searchDeliveryTrips, setOrderStore, type DeliveryMatch } from '@/lib/deliveryOrders';
+import { avatarSlot, formatDriverFare } from '@/lib/driverExtras';
+import type { Pt } from '@/lib/geo';
 import { useNotify } from '@/lib/notify';
+import { formatCents } from '@/lib/payments';
 import { errText, isCurrentLabel, resolveDestination } from '@/lib/places';
+import { cancelBooking } from '@/lib/rides';
 import { useTheme } from '@/lib/theme';
 import { type Colors } from '@/styles/theme';
-import { useFocusEffect, useNavigation } from 'expo-router';
+import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { type DrawerNavigationProp } from 'expo-router/drawer';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
-
-// How long the two spinners stay up: long enough to read, as the drivers are only samples.
-const SEARCH_MS = 2500;
-const CONFIRM_MS = 3000;
-
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 type Step =
   | { name: 'stores' }
   // `from` is where Back goes; opened from the cart, the item is being edited.
   | { name: 'item'; item: Item; from: 'stores' | 'cart' }
   | { name: 'cart' }
-  | { name: 'dropoff' };
+  | { name: 'dropoff' }
+  // The customer's order that is under way.
+  | { name: 'order' };
 
-// Delivery: pick items from the store, check the cart, give a drop-off place, then choose a driver.
+const leaves = (iso: string) =>
+  `Leaves ${new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`;
+
+// Delivery: pick items from the store, check the cart, give a drop-off place, then send the order
+// to a driver whose delivery trip passes by. Drivers post those trips from the driver button.
 export default function DeliveryScreen() {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
   const navigation = useNavigation<DrawerNavigationProp<Record<string, undefined>>>();
   const { session } = useAuth();
-  const places = useSavedTrips(session?.user.id);
+  const userId = session?.user.id;
+  const places = useSavedTrips(userId);
   const notify = useNotify();
+  const holdAndSend = useHoldAndSend();
+  const { order, refresh: refreshOrder } = useActiveOrder(userId);
 
   const [stores, setStores] = useState<Store[]>(BUILT_IN);
   const [cart, setCart] = useState<Cart>({});
   const [step, setStep] = useState<Step>({ name: 'stores' });
   const [address, setAddress] = useState('');
 
-  // Driver choosing, on top of the drop-off page.
+  // Drivers whose delivery trips pass the drop-off, soonest first, and the one being looked at.
   const [searching, setSearching] = useState(false);
+  const [drivers, setDrivers] = useState<DeliveryMatch[]>([]);
+  const [dropoff, setDropoff] = useState<Pt | null>(null);
   const [match, setMatch] = useState<'best' | 'list' | null>(null);
   const [chosenId, setChosenId] = useState<string | null>(null);
-  const [confirmingName, setConfirmingName] = useState<string | null>(null);
-  const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [sendingId, setSendingId] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   // Goes up whenever a search is abandoned, so a late answer is ignored.
   const searchRun = useRef(0);
 
@@ -77,25 +89,25 @@ export default function DeliveryScreen() {
     }, []),
   );
 
-  useEffect(
-    () => () => {
-      if (confirmTimer.current) clearTimeout(confirmTimer.current);
-    },
-    [],
-  );
-
+  const store = stores[0];
   const lines = cartLines(cart, stores);
-  const total = money(subtotalOf(lines) + DELIVERY_FEE);
-  // The best rated driver is offered first.
-  const best = [...SAMPLE_DRIVERS].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))[0];
+  const itemsTotal = subtotalOf(lines);
+  const best = drivers[0];
+  // The total depends on the driver: their price per km over the distance from their store.
+  const chosen = drivers.find((d) => d.rideId === chosenId);
 
   function back() {
     Keyboard.dismiss();
     if (match === 'list') setMatch('best');
-    else if (match === 'best') setMatch(null);
+    else if (match === 'best') closeMatch();
     else if (step.name === 'item') setStep(step.from === 'cart' ? { name: 'cart' } : { name: 'stores' });
-    else if (step.name === 'cart') setStep({ name: 'stores' });
+    else if (step.name === 'cart' || step.name === 'order') setStep({ name: 'stores' });
     else if (step.name === 'dropoff') setStep({ name: 'cart' });
+  }
+
+  function closeMatch() {
+    setMatch(null);
+    setChosenId(null);
   }
 
   // Android's back button steps back through delivery before it leaves the tab.
@@ -114,9 +126,9 @@ export default function DeliveryScreen() {
   function setQty(item: Item, qty: number, from: 'stores' | 'cart') {
     setCart((c) => {
       const next = { ...c };
-      // From a store the number is added to what is there; from the cart it replaces it.
-      const total = from === 'cart' ? qty : (c[item.id] ?? 0) + qty;
-      if (total > 0) next[item.id] = total;
+      // From the store the number is added to what is there; from the cart it replaces it.
+      const count = from === 'cart' ? qty : (c[item.id] ?? 0) + qty;
+      if (count > 0) next[item.id] = count;
       else delete next[item.id];
       return next;
     });
@@ -125,10 +137,11 @@ export default function DeliveryScreen() {
 
   async function findDriver() {
     Keyboard.dismiss();
+    if (!userId) return;
     const run = ++searchRun.current;
     setSearching(true);
     try {
-      const [point] = await Promise.all([resolveDestination(address), wait(SEARCH_MS)]);
+      const point = await resolveDestination(address);
       if (run !== searchRun.current) return;
       if (!point) {
         notify({
@@ -138,6 +151,18 @@ export default function DeliveryScreen() {
         });
         return;
       }
+      const found = await searchDeliveryTrips(point, userId, itemsTotal);
+      if (run !== searchRun.current) return;
+      if (!found.length) {
+        notify({
+          kind: 'alert',
+          title: 'No drivers deliver here yet',
+          subtitle: 'No delivery trip passes this drop-off in the next 7 days.',
+        });
+        return;
+      }
+      setDropoff(point);
+      setDrivers(found);
       setChosenId(null);
       setMatch('best');
     } catch (e) {
@@ -148,53 +173,86 @@ export default function DeliveryScreen() {
     }
   }
 
-  function confirm(driverId: string | undefined) {
-    const driver = SAMPLE_DRIVERS.find((d) => d.rideId === driverId);
-    if (!driver) return;
-    setConfirmingName(driver.driverName);
-    confirmTimer.current = setTimeout(() => {
-      setConfirmingName(null);
-      setMatch(null);
+  // Hold the total on the customer's card with Google Pay and send the order to this driver.
+  async function sendOrder(rideId: string | null | undefined) {
+    const driver = drivers.find((d) => d.rideId === rideId);
+    if (!driver || !userId || !dropoff || sendingId) return;
+    if (order) {
+      notify({ kind: 'alert', title: 'You already have an order', subtitle: 'Cancel it, or wait until it is delivered, to order again.' });
+      return;
+    }
+    setSendingId(driver.rideId);
+    try {
+      const requestId = await placeOrder({
+        customerId: userId,
+        dropoff,
+        dropoffText: address,
+        items: lines.map(({ item, qty }) => ({ id: item.id, qty })),
+      });
+      await setOrderStore(requestId, driver);
+      const cents = await holdAndSend(requestId, driver.rideId);
+      if (cents === null) {
+        // Nothing was sent; the unsent order is closed so it does not linger.
+        void cancelBooking(requestId).catch((e) => console.warn('Could not close the unsent order', e));
+        return;
+      }
+      notify({ kind: 'success', title: `${formatCents(cents)} held`, subtitle: `Sent to ${driver.driverName}. You are charged once it is delivered.` });
+      closeMatch();
+      setDrivers([]);
       setCart({});
       setAddress('');
       setStep({ name: 'stores' });
-      notify({
-        kind: 'success',
-        title: 'Order confirmed!',
-        subtitle: `${driver.driverName} will deliver to ${address.trim()}`,
-      });
-    }, CONFIRM_MS);
+      refreshOrder();
+    } catch (e) {
+      console.error(e);
+      notify({ kind: 'alert', title: 'Could not send order', subtitle: errText(e) });
+    } finally {
+      setSendingId(null);
+    }
   }
 
-  function cancelConfirm() {
-    if (confirmTimer.current) clearTimeout(confirmTimer.current);
-    confirmTimer.current = null;
-    setConfirmingName(null);
+  async function cancelOrder() {
+    if (!order) return;
+    setCancelling(true);
+    try {
+      await cancelBooking(order.requestId);
+      notify({ kind: 'success', title: 'Order cancelled' });
+      setStep({ name: 'stores' });
+      refreshOrder();
+    } catch (e) {
+      notify({ kind: 'alert', title: 'Could not cancel the order', subtitle: errText(e) });
+    } finally {
+      setCancelling(false);
+    }
   }
 
-  const store = step.name === 'item' ? stores.find((s) => s.id === step.item.storeId) : undefined;
   const openCart = () => setStep({ name: 'cart' });
+  const holdLabel = (d: DeliveryMatch | undefined) => (d ? `Hold ${formatDriverFare(d.fare)} and order` : 'Choose a driver');
+  const holdNote = `Items ${money(itemsTotal)} plus the driver's delivery fee. The total is held on your card and charged once it is delivered.`;
 
   return (
     <View style={styles.container}>
       {match === 'list' ? (
         <DriverList
-          drivers={SAMPLE_DRIVERS}
+          drivers={drivers}
           chosenId={chosenId}
           onChoose={setChosenId}
-          priceText={total}
-          summary={`${SAMPLE_DRIVERS.length} drivers can deliver your order`}
-          confirmLabel='Confirm'
-          hideDeparture
+          summary={drivers.length === 1 ? '1 driver can deliver your order' : `${drivers.length} drivers can deliver your order`}
+          confirmLabel={holdLabel(chosen)}
+          confirmNote={holdNote}
           offerStatuses={{}}
-          sendingRideId={null}
+          sendingRideId={sendingId}
           onBack={() => setMatch('best')}
-          onConfirm={() => confirm(chosenId ?? undefined)}
+          onConfirm={() => void sendOrder(chosenId)}
         />
       ) : (
         <>
-          {step.name === 'stores' && (
-            <StoresView store={stores[0]} onPick={(item) => setStep({ name: 'item', item, from: 'stores' })} />
+          {step.name === 'stores' && store && (
+            <StoresView
+              store={store}
+              top={order ? <OrderChip order={order} onPress={() => setStep({ name: 'order' })} /> : undefined}
+              onPick={(item) => setStep({ name: 'item', item, from: 'stores' })}
+            />
           )}
           {step.name === 'item' && store && (
             <ItemView
@@ -229,22 +287,24 @@ export default function DeliveryScreen() {
               onNext={findDriver}
             />
           )}
+          {step.name === 'order' && order && (
+            <OrderView order={order} items={store?.items ?? []} cancelling={cancelling} onCancel={() => void cancelOrder()} />
+          )}
 
           {/* Best match: dims the page and floats the driver's card over it. */}
           {match === 'best' && best && (
             <View style={styles.matchWrap}>
               <DriverMatchCard
                 driver={best}
-                avatarIndex={avatarSlot(SAMPLE_DRIVERS.indexOf(best))}
-                priceText={total}
+                avatarIndex={avatarSlot(0)}
                 priceLabel='Total'
-                confirmLabel='Confirm'
-                awayText={`${driverExtras(best).minAway} min away`}
-                sending={false}
-                hasOthers={SAMPLE_DRIVERS.length > 1}
+                confirmLabel={holdLabel(best)}
+                awayText={leaves(best.departAt)}
+                sending={sendingId === best.rideId}
+                hasOthers={drivers.length > 1}
                 onSeeOthers={() => setMatch('list')}
-                onCancel={() => setMatch(null)}
-                onConfirm={() => confirm(best.rideId)}
+                onCancel={closeMatch}
+                onConfirm={() => void sendOrder(best.rideId)}
               />
             </View>
           )}
@@ -255,17 +315,12 @@ export default function DeliveryScreen() {
           ) : (
             <BackButton onPress={back} />
           )}
+          {step.name === 'stores' && <DriveButton onPress={() => router.navigate('/deliver')} />}
           {(step.name === 'stores' || step.name === 'item') && <CartButton count={lines.length} onPress={openCart} />}
         </>
       )}
 
-      <LoadingPopup visible={searching} title='Finding drivers' subtitle='Matching you with nearby drivers' />
-      <LoadingPopup
-        visible={!!confirmingName}
-        title='Confirming delivery'
-        subtitle={`Sending your order to ${confirmingName}`}
-        onCancel={cancelConfirm}
-      />
+      <LoadingPopup visible={searching} title='Finding drivers' subtitle='Looking for delivery trips near you' />
     </View>
   );
 }
