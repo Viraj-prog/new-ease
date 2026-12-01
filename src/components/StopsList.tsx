@@ -4,7 +4,7 @@ import { type Colors } from '@/styles/theme';
 import { StyleSheet, Text, View } from 'react-native';
 
 // Start and end of a trip, joined by a line (blue for the start, red for the end, like the map dots).
-export default function StopsList({ start, end }: { start: string; end: string }) {
+export default function StopsList({ start, end, startLabel = 'Start' }: { start: string; end: string; startLabel?: string }) {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
 
@@ -18,7 +18,7 @@ export default function StopsList({ start, end }: { start: string; end: string }
           <View style={styles.line} />
         </View>
         <View style={styles.textCol}>
-          <Text style={styles.label}>Start</Text>
+          <Text style={styles.label}>{startLabel}</Text>
           <Text style={styles.text}>{start || 'Current location'}</Text>
         </View>
       </View>

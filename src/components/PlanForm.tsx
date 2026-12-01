@@ -21,6 +21,8 @@ type Props = {
   driverMode: boolean;
   switching: boolean;
   onRole: (driver: boolean) => void;
+  // Shown instead of the Driving | Riding toggle, on a form for one role only (delivery trips).
+  title?: string;
   // null = leave now.
   when: Date | null;
   onPickDate: () => void;
@@ -148,16 +150,20 @@ export default function PlanForm(p: Props) {
             <Icon name='arrow-left' color={colors.text} />
           </Pressable>
         )}
-        <SegmentedToggle
-          style={styles.roleToggle}
-          options={[
-            { key: 'driver', icon: 'steering-wheel', label: 'Driving' },
-            { key: 'rider', icon: 'rider', label: 'Riding' },
-          ]}
-          value={p.driverMode ? 'driver' : 'rider'}
-          onChange={(k) => p.onRole(k === 'driver')}
-          disabled={p.switching}
-        />
+        {p.title ? (
+          <Text style={styles.title} numberOfLines={1}>{p.title}</Text>
+        ) : (
+          <SegmentedToggle
+            style={styles.roleToggle}
+            options={[
+              { key: 'driver', icon: 'steering-wheel', label: 'Driving' },
+              { key: 'rider', icon: 'rider', label: 'Riding' },
+            ]}
+            value={p.driverMode ? 'driver' : 'rider'}
+            onChange={(k) => p.onRole(k === 'driver')}
+            disabled={p.switching}
+          />
+        )}
         <Pressable
           style={styles.clear}
           accessibilityRole='button'
@@ -316,6 +322,8 @@ const makeStyles = (c: Colors) =>
     clearText: { fontFamily: fonts.semibold, fontSize: 14, color: c.onTint },
     clearTextOff: { color: c.textSecondary, opacity: 0.5 },
     roleToggle: { width: 224 },
+    // Same place and weight as the map's title chips; room is left for Back and Clear.
+    title: { fontFamily: fonts.titleSemibold, fontSize: 20, color: c.text, maxWidth: '60%' },
     activeTrip: { marginBottom: 16 },
 
     card: {

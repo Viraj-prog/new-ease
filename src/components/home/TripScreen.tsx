@@ -33,7 +33,7 @@ import { homeMapContent } from '@/lib/homeMap';
 import { useNotify } from '@/lib/notify';
 import { pickDate, pickDateTime, pickTime } from '@/lib/pickDateTime';
 import { errText } from '@/lib/places';
-import { cancelBooking, cancelPostedRide, type Req } from '@/lib/rides';
+import { cancelBooking, cancelPostedRide, type Req, type TripKind } from '@/lib/rides';
 import { useTheme } from '@/lib/theme';
 import { type Colors } from '@/styles/theme';
 import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
@@ -53,7 +53,10 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export default function HomeScreen() {
+// Home's map and sheet, for one kind of trip. Home runs rides for drivers and riders. The delivery
+// driving screen runs delivery trips: drivers only, with no role toggle and a store as the start. It has no Home view; leaving it goes back to the Delivery page.
+export default function TripScreen({ kind = 'ride' }: { kind?: TripKind }) {
+  const delivery = kind === 'delivery';
   const { colors } = useTheme();
   const styles = makeStyles(colors);
   const insets = useSafeAreaInsets();
@@ -61,7 +64,9 @@ export default function HomeScreen() {
   const navigation = useNavigation<DrawerNavigationProp<Record<string, undefined>>>();
   const sheetRef = useRef<BottomSheet>(null);
   const { session } = useAuth();
-  const { driverMode, switching, choose } = useRoleSwitch();
+  const role = useRoleSwitch();
+  const driverMode = delivery || role.driverMode;
+  const { switching, choose } = role;
   const userId = session?.user.id;
 
   const [pickup, setPickup] = useState('');
@@ -73,7 +78,9 @@ export default function HomeScreen() {
   const [editing, setEditing] = useState<'mdd' | 'price' | null>(null);
   // 'home' shows recent / saved trips; 'plan' shows the search form and results; 'trip' shows
   // the driver's ride.
-  const [view, setView] = useState<'home' | 'plan' | 'trip'>('home');
+  const [view, setView] = useState<'home' | 'plan' | 'trip'>(delivery ? 'plan' : 'home');
+  // Where the screen rests with nothing open: Home's sheet, or the delivery trip form.
+  const idleView = delivery ? 'plan' : 'home';
 
   // Driver side: the cancel confirmation.
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -98,7 +105,18 @@ export default function HomeScreen() {
   }
 
   const passenger = usePassengerFlow(userId, onBooked);
-  const driver = useDriverFlow(userId, driverMode);
+  const driver = useDriverFlow(userId, driverMode, kind);
+
+  // Delivery: only drivers post delivery trips. A rider becomes a driver the first time, as when
+  // they choose Driving on Home; if that fails they go back to the Delivery page.
+  const { isDriver, ensureDriver } = role;
+  useEffect(() => {
+    if (!delivery || isDriver) return;
+    void ensureDriver().then((ok) => {
+      if (!ok) router.navigate('/delivery');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [delivery, isDriver]);
   const drawerStatus = useDrawerStatus();
   const clearPassenger = passenger.clear;
   const clearDriverMessage = driver.clearMessage;
@@ -139,9 +157,9 @@ export default function HomeScreen() {
   const [seenTripId, setSeenTripId] = useState<string>();
   if (tripId !== seenTripId) {
     setSeenTripId(tripId);
-    if (tripId && view === 'home') setView('trip');
+    if (tripId && view === idleView) setView('trip');
     // The ride on screen was closed from somewhere else, such as the overdue popup.
-    if (!tripId && view === 'trip') setView('home');
+    if (!tripId && view === 'trip') setView(idleView);
   }
 
   // The ride gets the taller sheet. A ride found as the app opens can arrive before the sheet has
@@ -150,6 +168,9 @@ export default function HomeScreen() {
   useEffect(() => {
     if (tripId && view === 'trip') sheetRef.current?.snapToIndex(SNAP.TRIP);
     else if (view === 'home') sheetRef.current?.snapToIndex(SNAP.MID);
+    // The delivery screen opens on its form, as Home's search pill opens the plan.
+    else if (delivery && view === 'plan' && !preview) sheetRef.current?.snapToIndex(SNAP.FULL);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tripId, view, sheetShown]);
 
   // Rider: look for drivers on the previewed route. The list takes over the screen when found.
@@ -210,6 +231,7 @@ export default function HomeScreen() {
   }>();
   useFocusEffect(
     useCallback(() => {
+      if (delivery) return;
       if (redoParams.resumeRequest) {
         const requestId = redoParams.resumeRequest;
         router.setParams({ resumeRequest: undefined });
@@ -268,7 +290,7 @@ export default function HomeScreen() {
 
   // A ride, a route preview or a set of results is shown over the plan view.
   const active = passenger.results.length > 0 || !!passenger.msg || (view !== 'home' && !!driver.msg);
-  const showPlan = view === 'plan' || showTrip || active || showPreview;
+  const showPlan = delivery || view === 'plan' || showTrip || active || showPreview;
 
   const {
     animationConfigs, sheetPosition, pillStyle, noticeStyle, snapPoints, raisedHeight, midHeight,
@@ -300,14 +322,16 @@ export default function HomeScreen() {
 
   function closePlan() {
     clearAll();
-    setView('home');
+    if (delivery) router.navigate('/delivery');
+    else setView('home');
   }
 
-  // Back from the driver's ride to Home, where it stays as a card.
+  // Back from the driver's ride to Home, where it stays as a card (or to the Delivery page).
   const leaveTrip = useCallback(() => {
     clearAll();
-    setView('home');
-  }, [clearAll]);
+    if (delivery) router.navigate('/delivery');
+    else setView('home');
+  }, [clearAll, delivery]);
 
   // The card for the driver's ride was tapped.
   function openTrip() {
@@ -393,14 +417,15 @@ export default function HomeScreen() {
       else if (showTrip) leaveTrip();
       else if (showPlan) {
         clearAll();
-        setView('home');
+        if (delivery) router.navigate('/delivery');
+        else setView('home');
       }
       else return false;
       return true;
     });
     return () => subscription.remove();
   }, [backFromDrivers, backFromPreview, backToDriverList, clearAll, drawerStatus, leaveTrip, showPlan,
-    showPreview, showResults, showTrip, waitingDriver, showRiderTrip, closeRiderTrip]));
+    showPreview, showResults, showTrip, waitingDriver, showRiderTrip, closeRiderTrip, delivery]));
 
   // Driver answered a request.
   async function answer(accept: boolean, req: Req | null = driver.popup) {
@@ -551,7 +576,7 @@ export default function HomeScreen() {
           {showTrip && <BackButton onPress={leaveTrip} />}
           {showTrip && (
             <MapTitleChip
-              title={inProgress ? 'Trip in progress' : tripTitle(driver.popup, driver.passengers.length)}
+              title={inProgress ? 'Trip in progress' : tripTitle(driver.popup, driver.passengers.length, kind)}
             />
           )}
           {showPreview && <MapTitleChip title='Your route' />}
@@ -617,6 +642,7 @@ export default function HomeScreen() {
                   <RoutePreview
                     startText={pickup}
                     endText={destination}
+                    startLabel={delivery ? 'Store' : undefined}
                     when={when}
                     onPickDate={() => pickDate(when ?? new Date(), setWhen)}
                     onPickTime={() => pickTime(when ?? new Date(), setWhen)}
@@ -626,7 +652,7 @@ export default function HomeScreen() {
                     pricePerKm={driverMode ? pricePerKm : undefined}
                     onMaxDivergence={driverMode ? () => setEditing('mdd') : undefined}
                     onPrice={driverMode ? () => setEditing('price') : undefined}
-                    submitLabel={driverMode ? 'Schedule Trip' : 'Find driver'}
+                    submitLabel={delivery ? 'Post delivery trip' : driverMode ? 'Schedule Trip' : 'Find driver'}
                     onSubmit={driverMode ? onPost : onFind}
                     loading={driverMode ? driver.loading : passenger.loading}
                   />
@@ -639,6 +665,7 @@ export default function HomeScreen() {
                     driverMode={driverMode}
                     switching={switching}
                     onRole={choose}
+                    title={delivery ? 'Delivery trip' : undefined}
                     when={when}
                     onPickDate={() => pickDateTime(when ?? new Date(), setWhen)}
                     driverOptions={driverMode ? {
@@ -704,9 +731,11 @@ export default function HomeScreen() {
         yesLabel='Cancel trip'
         noLabel='Keep trip'
         message={
-          driver.passengers.length
-            ? 'Accepted passengers will return to searching. This trip will move to History.'
-            : 'This trip will move to History and any pending offers will close.'
+          !driver.passengers.length
+            ? 'This trip will move to History and any pending offers will close.'
+            : delivery
+              ? 'Orders on this trip will be cancelled and those customers refunded. This trip will move to History.'
+              : 'Accepted passengers will return to searching. This trip will move to History.'
         }
         busy={cancelling}
         onYes={cancelTrip}

@@ -41,6 +41,8 @@ type Props = {
   pricePerKm?: number | null;
   onMaxDivergence?: () => void;
   onPrice?: () => void;
+  // "Store" on a delivery trip.
+  startLabel?: string;
   submitLabel: string;
   onSubmit: () => void;
   loading: boolean;
@@ -61,7 +63,7 @@ export default function RoutePreview(p: Props) {
     <View>
       <View style={styles.top}>
         <View style={styles.stopsCol}>
-          <StopsList start={p.startText} end={p.endText} />
+          <StopsList start={p.startText} end={p.endText} startLabel={p.startLabel} />
         </View>
         {/* Small black tag in the sheet's top-right corner. */}
         <View style={styles.tag}>
