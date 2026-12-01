@@ -5,6 +5,9 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { NotificationProvider } from '@/lib/notify';
+import { STRIPE_PUBLISHABLE_KEY } from '@/lib/payments';
+import { StripeProvider } from '@stripe/stripe-react-native';
+import * as Linking from 'expo-linking';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -43,12 +46,15 @@ export default function RootLayout() {
   if (!loaded && !error) return null;
 
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <NotificationProvider>
-          <RootNavigator />
-        </NotificationProvider>
-      </AuthProvider>
-    </ThemeProvider>
+    // urlScheme brings the rider back to the app after a card's 3D Secure check.
+    <StripeProvider publishableKey={STRIPE_PUBLISHABLE_KEY} urlScheme={Linking.createURL('')}>
+      <ThemeProvider>
+        <AuthProvider>
+          <NotificationProvider>
+            <RootNavigator />
+          </NotificationProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </StripeProvider>
   );
 }
