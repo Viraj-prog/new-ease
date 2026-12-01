@@ -3,7 +3,7 @@ jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('expo-location', () => ({}));
 
 /* eslint-disable import/first */
-import { cartLines, money, subtotalOf, type Store } from '@/lib/delivery';
+import { cartLines, categorySlot, itemsByCategory, money, oneStore, subtotalOf, type Store } from '@/lib/delivery';
 import { driverExtras, formatAddedDistance } from '@/lib/driverExtras';
 import { passwordProblem } from '@/lib/password';
 import { formatCents } from '@/lib/payments';
@@ -65,6 +65,21 @@ describe('delivery cart', () => {
   it('keeps items with a quantity that still exist', () => {
     const lines = cartLines({ milk: 3, bread: 0, gone: 2 }, stores);
     expect(lines.map((l) => [l.item.id, l.qty])).toEqual([['milk', 3]]);
+  });
+  it('sells every item as one store, in rows by category', () => {
+    const other: Store = { id: 't', name: 'Other', tint: 'red', items: [{ ...item('lamp', 20), category: 'Home' }] };
+    const one = oneStore([stores[0], other]);
+    expect(one.name).toBe('Ease Market');
+    expect(one.items.every((i) => i.storeId === one.id)).toBe(true);
+    const milk = { ...item('milk', 1), category: 'Dairy' };
+    const rows = itemsByCategory([milk, { ...item('lamp', 2), category: 'Home' }, { ...item('eggs', 3), category: 'Dairy' }]);
+    expect(rows.map((r) => [r.category, r.items.length])).toEqual([['Dairy', 2], ['Home', 1]]);
+  });
+  it('gives each category a fixed colour slot', () => {
+    expect(categorySlot('Produce')).toBe(1);
+    expect(categorySlot('Snacks')).toBe(categorySlot('Snacks'));
+    expect(categorySlot('Snacks')).toBeGreaterThanOrEqual(0);
+    expect(categorySlot('Snacks')).toBeLessThan(5);
   });
   it('adds up in cents so prices do not drift', () => {
     const lines = cartLines({ milk: 3, bread: 1 }, stores);

@@ -1,13 +1,13 @@
 import PressButton from '@/components/PressButton';
-import { money, TINT_SLOT, type Item, type Store } from '@/lib/delivery';
+import { categorySlot, itemsByCategory, money, type Item, type Store } from '@/lib/delivery';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-// Each store's name over a row of its items that scrolls sideways.
-export default function StoresView({ stores, onPick }: { stores: Store[]; onPick: (item: Item) => void }) {
+// The store: its name, then a row of items for each category that scrolls sideways.
+export default function StoresView({ store, onPick }: { store: Store; onPick: (item: Item) => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = makeStyles(colors);
@@ -16,13 +16,16 @@ export default function StoresView({ stores, onPick }: { stores: Store[]; onPick
     <ScrollView
       contentContainerStyle={[styles.page, { paddingTop: insets.top + 72, paddingBottom: insets.bottom + 24 }]}
     >
-      {stores.map((s) => (
-        <View key={s.id}>
-          <Text style={styles.store}>{s.name}</Text>
+      <View style={styles.head}>
+        <Text style={styles.title}>{store.name}</Text>
+      </View>
+      {itemsByCategory(store.items).map((group) => (
+        <View key={group.category}>
+          <Text style={styles.category}>{group.category}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-            {s.items.map((item) => (
+            {group.items.map((item) => (
               <PressButton ghost key={item.id} style={styles.card} onPress={() => onPick(item)}>
-                <View style={[styles.picture, { backgroundColor: colors.avatars[TINT_SLOT[s.tint]].bg }]}>
+                <View style={[styles.picture, { backgroundColor: colors.avatars[categorySlot(item.category)].bg }]}>
                   <Text style={styles.emoji}>{item.emoji}</Text>
                 </View>
                 <View style={styles.text}>
@@ -45,10 +48,13 @@ export default function StoresView({ stores, onPick }: { stores: Store[]; onPick
 
 const makeStyles = (c: Colors) =>
   StyleSheet.create({
-    // The space between one store and the next.
-    page: { gap: 28 },
+    // The space between one category and the next.
+    page: { gap: 22 },
     // The side padding stays at 20, in line with the menu and cart buttons.
-    store: { fontFamily: fonts.titleSemibold, fontSize: 17, color: c.text, paddingHorizontal: 20 },
+    head: { paddingHorizontal: 20, marginBottom: 2 },
+    // The same title as the Wallet.
+    title: { fontFamily: fonts.titleSemibold, fontSize: 28, color: c.text },
+    category: { fontFamily: fonts.titleSemibold, fontSize: 17, color: c.text, paddingHorizontal: 20 },
     // Vertical padding leaves room for the cards' shadows.
     row: { gap: 11, paddingHorizontal: 20, paddingTop: 11, paddingBottom: 14 },
     card: {

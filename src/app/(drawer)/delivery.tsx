@@ -45,7 +45,7 @@ type Step =
   | { name: 'cart' }
   | { name: 'dropoff' };
 
-// Delivery: pick items from a store, check the cart, give a drop-off place, then choose a driver.
+// Delivery: pick items from the store, check the cart, give a drop-off place, then choose a driver.
 export default function DeliveryScreen() {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
@@ -194,7 +194,7 @@ export default function DeliveryScreen() {
       ) : (
         <>
           {step.name === 'stores' && (
-            <StoresView stores={stores} onPick={(item) => setStep({ name: 'item', item, from: 'stores' })} />
+            <StoresView store={stores[0]} onPick={(item) => setStep({ name: 'item', item, from: 'stores' })} />
           )}
           {step.name === 'item' && store && (
             <ItemView
