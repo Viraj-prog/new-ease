@@ -5,7 +5,7 @@ jest.mock('expo-location', () => ({}));
 /* eslint-disable import/first */
 import { deliveryStop, orderStage, orderStatus, orderTotal, type ActiveOrder } from '@/lib/deliveryOrders';
 import type { PickupStop } from '@/lib/pickupPlanner';
-import { tripWords } from '@/lib/tripWords';
+import { finishWarning, tripWords } from '@/lib/tripWords';
 /* eslint-enable import/first */
 
 const stop = (requestId: string, type: PickupStop['type']): PickupStop => ({ requestId, type, lat: 53.5, lng: -113.5 });
@@ -49,8 +49,8 @@ describe('order status chip', () => {
   it('says who the order is waiting on', () => {
     expect(orderStatus(order())).toMatchObject({ title: 'Order sent', detail: 'Waiting on Sam Lee' });
   });
-  it('says when the driver leaves the store', () => {
-    expect(orderStatus(order({ offerStatus: 'accepted' })).detail).toMatch(/^Leaves the store /);
+  it('says when the driver leaves', () => {
+    expect(orderStatus(order({ offerStatus: 'accepted' })).detail).toMatch(/^Leaves /);
   });
   it('says which stop the customer is once the trip is under way', () => {
     const live = order({ offerStatus: 'accepted', rideStatus: 'in_progress', stops: [stop('x', 'dropoff'), stop('me', 'dropoff')] });
@@ -82,5 +82,17 @@ describe('order total', () => {
   it('is the items plus the price per km over the store-to-drop-off distance', () => {
     expect(orderTotal(10.25, 0.5, 7.7)).toBe(14.1);
     expect(orderTotal(8.77, 0, 3)).toBe(8.77);
+  });
+});
+
+describe('finish warning on a delivery trip', () => {
+  const done = { requestId: 'a', pickedUpAt: 'x', droppedOffAt: 'y' };
+  const left = { requestId: 'b', pickedUpAt: 'x', droppedOffAt: null };
+  it('talks about orders, not passengers', () => {
+    expect(finishWarning([done], 'delivery')).toBe('Every order is delivered. The trip will move to History.');
+    expect(finishWarning([done, left], 'delivery')).toMatch(/^1 order is not marked delivered/);
+  });
+  it('keeps the ride wording for rides', () => {
+    expect(finishWarning([done])).toBe('Everyone is dropped off. The trip will move to History.');
   });
 });
