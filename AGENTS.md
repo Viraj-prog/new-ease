@@ -52,7 +52,7 @@ Run lint, typecheck and the unit tests before declaring any task done, and fix w
 1. If a requirement is unclear, ask the user. Do not guess.
 2. **You cannot reach the Supabase database.** Never assume a schema change has been applied.
    - Write each change as a new script in `supabase/migrations/`, named `NNN_short_description.sql`
-     with the next free number (`018` is the latest).
+     with the next free number (`020` is the latest).
    - Make it safe to run more than once (`if not exists`, `create or replace`,
      `drop ... if exists`), and say at the top what it does and which script must run first.
    - Tell the user exactly which file to run in the Supabase SQL editor, then wait for them to
@@ -111,14 +111,18 @@ by itself.
   destination) that opens a progress screen (`components/RiderTripView.tsx`).
 - **Home** (`(drawer)/index.tsx`) serves both roles over a full-screen map with a bottom sheet:
   recent and saved trips, the plan form, the route preview, the driver list for riders, and the
-  driver's own trip (`components/home/DriverTripPanel.tsx`).
+  driver's own trip (`components/home/DriverTripPanel.tsx`). The screen itself is
+  `components/home/TripScreen.tsx`, shared with the delivery driving screen.
 - **Role:** a **Driving | Riding** toggle on the plan form (`useRoleSwitch`). Choosing Driving the
   first time calls `become_driver()`. The phone remembers the last role. There is no role screen.
 - **Scheduled Trips** (`rides.tsx`) has two tabs. **Pending** lists the user's driving and riding
   trips together, including open searches. **History** lists finished and cancelled trips in Today,
   Yesterday and More folders, with Redo.
-- **Delivery** browses stores and items and has a cart. It is a front end only: there is no
-  ordering yet.
+- **Delivery** (`delivery.tsx`) is one store, **Ease Market**, with items in rows by category, a
+  cart and a drop-off. Customers send an order to a driver whose delivery trip passes the drop-off
+  and follow it in a chip at the top of the page, which opens the order (`components/delivery/`).
+  The driver button opens `deliver.tsx`: `TripScreen` for delivery trips, with no role toggle and
+  the start labelled Store. See `docs/delivery-plan.md`.
 
 ### Main code
 
@@ -132,6 +136,7 @@ by itself.
 | Notices | `lib/tripUpdates.ts`, `hooks/useTripUpdates.ts` |
 | Popups over every screen | `components/ArrivalPrompt.tsx`, `components/OverdueTripPrompt.tsx` |
 | History | `lib/previousTrips.ts`, `components/TripHistory.tsx` |
+| Deliveries | `lib/delivery.ts`, `lib/deliveryOrders.ts`, `hooks/useActiveOrder.ts`, `lib/tripWords.ts` |
 
 ### How trips work
 
@@ -174,7 +179,11 @@ by itself.
   `cancel_booking`, `cancel_ride`, `start_trip`, `mark_stop`, `finish_trip`, `end_trip_early`.
   Requests are sent through the `payments` Edge Function (`send_offer_paid`); `send_offer` is
   closed to the app.
-- Scripts `001` to `018` in `supabase/migrations/` have all been run.
+- Rides and requests have a `kind`: `ride` or `delivery` (migration 019). A delivery order is a
+  request with its cart in `"orderItems"`, priced by the database as its items plus the driver's
+  price per km over the store-to-drop-off distance (020). It is picked up at the trip's start, and
+  counts as picked up when the trip starts.
+- Scripts `001` to `020` in `supabase/migrations/` have all been run.
 
 ### Placeholders and known gaps
 
