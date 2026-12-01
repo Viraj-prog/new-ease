@@ -52,7 +52,7 @@ Run lint, typecheck and the unit tests before declaring any task done, and fix w
 1. If a requirement is unclear, ask the user. Do not guess.
 2. **You cannot reach the Supabase database.** Never assume a schema change has been applied.
    - Write each change as a new script in `supabase/migrations/`, named `NNN_short_description.sql`
-     with the next free number (`016` is the latest).
+     with the next free number (`018` is the latest).
    - Make it safe to run more than once (`if not exists`, `create or replace`,
      `drop ... if exists`), and say at the top what it does and which script must run first.
    - Tell the user exactly which file to run in the Supabase SQL editor, then wait for them to
@@ -100,13 +100,15 @@ by itself.
 
 ### Screens
 
-- `src/app/_layout.tsx` wraps the app in `ThemeProvider`, `AuthProvider` and
+- `src/app/_layout.tsx` wraps the app in `StripeProvider`, `ThemeProvider`, `AuthProvider` and
   `NotificationProvider`, loads the Inter fonts, and uses `Stack.Protected` to send signed-out users
   to `login` (with `signup`, `welcome`, `forgot-password` and `reset-password`) and signed-in users
   to the `(drawer)` group.
-- The drawer shows **Home**, **Delivery**, **Scheduled Trips**, **Saved Trips** and **Profile**.
-  `wallet.tsx` is a placeholder screen that is not in the drawer. `ride-requests.tsx` (**Trip
-  requests**) opens from a driver's trip in Scheduled Trips.
+- The drawer shows **Home**, **Delivery**, **Scheduled Trips**, **Saved Trips**, **Wallet** and
+  **Profile**. The Wallet totals earnings and spending from completed trips. `ride-requests.tsx`
+  (**Trip requests**) opens from a driver's trip in Scheduled Trips.
+- A rider with a booking sees a trip card on Home (booked, driver on the way, on the way to the
+  destination) that opens a progress screen (`components/RiderTripView.tsx`).
 - **Home** (`(drawer)/index.tsx`) serves both roles over a full-screen map with a bottom sheet:
   recent and saved trips, the plan form, the route preview, the driver list for riders, and the
   driver's own trip (`components/home/DriverTripPanel.tsx`).
@@ -138,8 +140,13 @@ by itself.
 - A rider searches; the app saves an open search (one per rider per day) and lists other drivers'
   rides on the same day that pass within the divergence, closest departure first. The fare is the
   ride's price per km times the rider's own direct road distance.
-- A rider can send requests to several drivers. The first to accept wins. Drivers also see nearby
-  riders still searching and can accept them directly.
+- A rider can send requests to several drivers. The first to accept wins. Drivers can only accept
+  riders who sent them a request (the database refuses any booking without a held fare).
+- Payments (Stripe test mode, Google Pay, nothing saved): the fare is held when the rider sends a
+  request, charged when the trip finishes, on a no-show or when the rider cancels after the start,
+  and released otherwise. Requests are limited to trips within 7 days. The `payments` Edge
+  Function (`supabase/functions/payments`) makes every money decision; see
+  `docs/payments-plan.md`.
 - There is no seat limit. The stop order uses the least driving, with every pickup before its
   drop-off and no rider in the car more than 1.5 times their direct trip time.
 - **Start trip** opens Google Maps with the remaining stops (3 waypoints and a destination per
@@ -163,16 +170,16 @@ by itself.
 - Statuses: rides `scheduled`, `in_progress`, `completed`, `cancelled`. Searches `open`,
   `accepted`, `cancelled`. Offers `pending`, `accepted`, `declined`, `taken`, `cancelled`, with
   `pickedUpAt`, `droppedOffAt`, `noShowAt` and `cancelledByDriver`.
-- Functions the app calls: `become_driver`, `send_offer`, `accept_request`, `decline_offer`,
-  `save_plan`, `cancel_booking`, `cancel_ride`, `start_trip`, `mark_stop`, `finish_trip`,
-  `end_trip_early`.
-- Scripts `001` to `016` in `supabase/migrations/` have all been run.
+- Functions the app calls: `become_driver`, `accept_request`, `decline_offer`, `save_plan`,
+  `cancel_booking`, `cancel_ride`, `start_trip`, `mark_stop`, `finish_trip`, `end_trip_early`.
+  Requests are sent through the `payments` Edge Function (`send_offer_paid`); `send_offer` is
+  closed to the app.
+- Scripts `001` to `018` in `supabase/migrations/` have all been run.
 
 ### Placeholders and known gaps
 
 - Car details, trip counts and "min away" are made up from the ride id (`lib/driverExtras.ts`).
-- Wallet and payments are not built. Fares are stored (`ride_offers.fare`) for a later payment
-  phase.
+- Drivers are not paid out (that needs Stripe Connect); the Wallet shows what they earned.
 - `ride_requests."needsApproval"` is still written as `false` in `lib/rides.ts` and can be removed
   with that column.
 - A rider's trip cards show the driver's start and destination, not the rider's own.
