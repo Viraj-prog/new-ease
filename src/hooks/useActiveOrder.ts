@@ -40,12 +40,12 @@ export function useActiveOrder(userId: string | undefined) {
           if (!active) return;
           const was = last.current;
           last.current = next;
+          // Read how the order ended before dropping it, so an open order page never goes blank.
+          const final = !next && was ? await loadOrder(was.requestId).catch(() => null) : null;
+          if (!active) return;
           setOrder(next);
           if (next) setEnded(null);
-          else if (was) {
-            const final = await loadOrder(was.requestId).catch(() => null);
-            if (active) setEnded(final ?? { ...was, ended: 'closed' });
-          }
+          else if (was) setEnded(final ?? { ...was, ended: 'closed' });
         } catch (e) {
           console.warn('Could not check your order', errText(e));
         } finally {

@@ -49,7 +49,7 @@ export default function RiderTripView({ trip, cancelling, onClose, onCancel }: P
   const steps: { label: string; state: StepState }[] = [
     { label: `Booked with ${trip.driverName}`, state: 'done' },
     {
-      label: stage === 'booked'
+      label: stage === 'booked' && trip.rideStatus === 'scheduled'
         ? `${trip.driverName} has not started the trip yet`
         : `${trip.driverName} is on the way to you`,
       state: pickedUp ? 'done' : 'now',
@@ -61,12 +61,18 @@ export default function RiderTripView({ trip, cancelling, onClose, onCancel }: P
     },
   ];
 
-  const title = {
-    booked: 'Trip booked',
-    driver_on_way: 'Driver on the way',
-    in_car: 'On your way',
-    dropped_off: 'Dropped off',
-  }[stage];
+  const title = ended === 'no_show'
+    ? 'No show'
+    : ended && ended !== 'finished'
+      ? 'Trip cancelled'
+      : ended === 'finished' && trip.rideStatus === 'completed'
+        ? 'Trip finished'
+        : {
+            booked: 'Trip booked',
+            driver_on_way: 'Driver on the way',
+            in_car: 'On your way',
+            dropped_off: 'Dropped off',
+          }[stage];
   // What the card says about the fare, which depends on how far the trip got.
   const money = ended === 'finished' && trip.rideStatus === 'completed'
     ? 'Your card was charged. The trip is in Scheduled Trips, under History.'
@@ -91,7 +97,7 @@ export default function RiderTripView({ trip, cancelling, onClose, onCancel }: P
             {!!trip.departAt && (
               <Text style={styles.sub} numberOfLines={1}>Departs {formatDriverDeparture(trip.departAt)}</Text>
             )}
-            {!!stop && stage !== 'in_car' && (
+            {!!stop && !ended && (stage === 'booked' || stage === 'driver_on_way') && (
               <Text style={styles.sub} numberOfLines={1}>Your pickup is stop {stop.number} of {stop.of}</Text>
             )}
           </View>
