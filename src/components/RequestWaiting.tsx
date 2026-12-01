@@ -65,6 +65,12 @@ export default function RequestWaiting({ driver, status, cancelling, onAskAnothe
           <Text style={styles.fare}>{formatDriverFare(driver.fare)}</Text>
         </View>
 
+        <Text style={styles.money}>
+          {turnedDown
+            ? 'Your hold was released. Nothing was charged.'
+            : `${formatDriverFare(driver.fare)} held on your card. You are charged when the trip ends.`}
+        </Text>
+
         <View style={styles.steps}>
           {steps.map((s) => (
             <View key={s.label} style={styles.step}>
@@ -154,7 +160,8 @@ const makeStyles = (c: Colors) =>
     name: { fontFamily: fonts.semibold, fontSize: 18, color: c.text },
     sub: { fontFamily: fonts.regular, fontSize: 14, color: c.textSecondary },
     fare: { fontFamily: fonts.titleSemibold, fontSize: 22, color: c.text },
-    steps: { gap: 14, marginTop: 22, paddingHorizontal: 4 },
+    money: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: c.textSecondary, marginTop: 14, paddingHorizontal: 4 },
+    steps: { gap: 14, marginTop: 18, paddingHorizontal: 4 },
     step: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     nowDot: {
       width: 14,

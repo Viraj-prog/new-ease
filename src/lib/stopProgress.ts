@@ -1,4 +1,5 @@
 import type { PickupStop } from '@/lib/pickupPlanner';
+import { settlePayments } from '@/lib/payments';
 import { supabase } from '@/lib/supabase';
 
 // What has happened to each booked passenger on a trip that is under way.
@@ -48,6 +49,8 @@ export async function loadPassengerName(requestId: string): Promise<string> {
 export async function markStop(rideId: string, requestId: string, mark: StopMark) {
   const { error } = await supabase.rpc('mark_stop', { ride_id: rideId, request_id: requestId, mark });
   if (error) throw error;
+  // A no-show is charged.
+  if (mark === 'no_show') settlePayments({ rideId });
 }
 
 // Driver: cancel a trip under way. Riders dropped off stay completed; everyone else on it is
@@ -55,4 +58,5 @@ export async function markStop(rideId: string, requestId: string, mark: StopMark
 export async function endTripEarly(rideId: string) {
   const { error } = await supabase.rpc('end_trip_early', { ride_id: rideId });
   if (error) throw error;
+  settlePayments({ rideId });
 }

@@ -8,13 +8,16 @@ import {
   loadOpenPassengerRequest,
   saveRequest,
   searchRides,
-  sendRequest,
   type OfferStatus,
   type Result,
 } from '@/lib/rides';
+import { formatCents, GOOGLE_PAY, prepareHold, sendPaidRequest, STRIPE_PUBLISHABLE_KEY } from '@/lib/payments';
 import { getRoute } from '@/lib/routing';
+import { usePlatformPay } from '@stripe/stripe-react-native';
 import { BACKUP_CHECK_MS, useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
+
+const REQUEST_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 function mergeOfferStatuses(
   current: Partial<Record<string, OfferStatus>>,
@@ -32,6 +35,7 @@ function mergeOfferStatuses(
 // Passenger side: search drivers, look at one, and ask for a ride.
 export function usePassengerFlow(userId: string | undefined, onAccepted?: (driverName: string) => void) {
   const notify = useNotify();
+  const { isPlatformPaySupported, confirmPlatformPayPayment } = usePlatformPay();
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState('');
   const [results, setResults] = useState<Result[]>([]);
@@ -41,6 +45,8 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
 
   const [offerStatuses, setOfferStatuses] = useState<Partial<Record<string, OfferStatus>>>({});
   const [sendingRideId, setSendingRideId] = useState<string | null>(null);
+  // The fare held on the rider's card for each driver they asked, in cents.
+  const [heldCents, setHeldCents] = useState<Partial<Record<string, number>>>({});
   const sending = useRef<string | null>(null);
   const lastSentRequest = useRef<string | null>(null);
   const driverNames = useRef(new Map<string, string>());
@@ -159,6 +165,11 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
   ): Promise<'found' | 'none' | 'error'> {
     if (!userId || sending.current) return 'error';
     clear();
+    // A card hold lasts 7 days, so riders can only book trips leaving within that time.
+    if (when.getTime() > Date.now() + REQUEST_WINDOW_MS) {
+      setMsg('You can request trips leaving within the next 7 days.');
+      return 'error';
+    }
     setLoading(true);
     try {
       const from = known?.from ?? (await resolveStart(fromText));
@@ -252,10 +263,32 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
     sending.current = r.rideId;
     setSendingRideId(r.rideId);
     try {
-      await sendRequest(requestId, r.rideId);
+      // The fare is held on the rider's card with Google Pay before the request is sent. Closing
+      // Google Pay sends nothing and holds nothing.
+      // Without a publishable key Stripe is never set up, and opening Google Pay would crash the app.
+      if (!STRIPE_PUBLISHABLE_KEY) {
+        notify({ kind: 'alert', title: 'Payments are not set up', subtitle: 'The app has no Stripe key. Nothing was held.' });
+        return false;
+      }
+      if (!(await isPlatformPaySupported({ googlePay: { testEnv: GOOGLE_PAY.testEnv } }))) {
+        notify({ kind: 'alert', title: 'Google Pay is not set up', subtitle: 'Add a card to Google Wallet on this phone to send a request.' });
+        return false;
+      }
+      const hold = await prepareHold(requestId, r.rideId);
+      const { error: payError } = await confirmPlatformPayPayment(hold.clientSecret, { googlePay: GOOGLE_PAY });
+      if (payError) {
+        console.warn('Google Pay did not confirm the hold', payError.code, payError.message);
+        if (payError.code !== 'Canceled') {
+          notify({ kind: 'alert', title: 'Payment not confirmed', subtitle: `${payError.message} Nothing was charged.` });
+        }
+        return false;
+      }
+      await sendPaidRequest(hold.paymentIntentId);
       lastSentRequest.current = requestId;
       setOfferStatuses((current) => ({ ...current, [r.rideId]: current[r.rideId] ?? 'pending' }));
+      setHeldCents((current) => ({ ...current, [r.rideId]: hold.amount }));
       setMsg('');
+      notify({ kind: 'success', title: `${formatCents(hold.amount)} held`, subtitle: 'You are charged when the trip ends.' });
       return true;
     } catch (e) {
       console.error(e);
@@ -272,7 +305,7 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
   }
 
   return {
-    loading, msg, results, pickup, dropoff, offerStatuses, sendingRideId, cancelling,
+    loading, msg, results, pickup, dropoff, offerStatuses, sendingRideId, cancelling, heldCents,
     search, resume, request, clear, abandon, cancelSearch,
   };
 }

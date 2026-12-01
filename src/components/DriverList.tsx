@@ -26,6 +26,8 @@ type Props = {
   summary?: string;
   priceText?: string;
   confirmLabel?: string;
+  // A line above the confirm button, such as what pressing it does with the rider's money.
+  confirmNote?: string;
   hideDeparture?: boolean;
 };
 
@@ -41,7 +43,7 @@ const initialsOf = (name: string) =>
 // Full-screen "Available drivers" list. Tapping a card selects it; Confirm sends the request.
 export default function DriverList({
   drivers, emptyMessage, chosenId, offerStatuses, sendingRideId, onChoose, onBack, onConfirm,
-  summary, priceText, confirmLabel, hideDeparture,
+  summary, priceText, confirmLabel, confirmNote, hideDeparture,
 }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -55,7 +57,7 @@ export default function DriverList({
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8 + 46 + 18,
-          paddingBottom: insets.bottom + (chosenId ? 100 : 24),
+          paddingBottom: insets.bottom + (chosenId ? (confirmNote ? 150 : 100) : 24),
           paddingHorizontal: 20,
         }}
       >
@@ -115,6 +117,7 @@ export default function DriverList({
 
       {chosenId && (
         <View style={[styles.confirmWrap, { paddingBottom: insets.bottom + 16 }]}>
+          {!!confirmNote && !chosenStatus && <Text style={styles.confirmNote}>{confirmNote}</Text>}
           <PressButton style={styles.confirm} onPress={onConfirm} disabled={!!chosenStatus || !!sendingRideId}>
             <Text style={styles.confirmText}>
               {sendingRideId === chosenId
@@ -154,6 +157,14 @@ const makeStyles = (c: Colors) =>
     rating: { fontFamily: fonts.regular, fontSize: 14, color: c.textSecondary },
     price: { fontFamily: fonts.titleSemibold, fontSize: 22, color: c.text },
     confirmWrap: { position: 'absolute', left: 20, right: 20, bottom: 0 },
+    confirmNote: {
+      fontFamily: fonts.regular,
+      fontSize: 13,
+      lineHeight: 18,
+      color: c.textSecondary,
+      textAlign: 'center',
+      marginBottom: 10,
+    },
     confirm: {
       height: 54,
       borderRadius: 18,

@@ -6,6 +6,7 @@ import { pickupPlanMatches, pickupPlanPoints, planPickupOrder, type PickupPassen
 import { getRoute } from './routing';
 import type { StopProgress } from './stopProgress';
 import { supabase } from './supabase';
+import { settlePayments } from './payments';
 
 export type RideStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
 export type RidePlan = {
@@ -219,25 +220,20 @@ function asTrip(data: {
 export async function finishTrip(rideId: string) {
   const { error } = await supabase.rpc('finish_trip', { ride_id: rideId });
   if (error) throw error;
+  settlePayments({ rideId });
 }
 
-// Driver: passengers whose requests fall near the trip's route.
-async function loadRequests(trip: Trip, driverId: string) {
-  const { from, to } = dayRange(trip.when);
+// Driver: the requests riders sent for this trip, and its accepted passengers. Riders who are only
+// searching are not listed: a driver can only accept a rider who asked them, because the request
+// is what holds the rider's fare (migration 017).
+async function loadRequests(trip: Trip) {
   const fields = `${planningFields}, departAt, directKm` as const;
-  const [searching, offers] = await Promise.all([
-    trip.status === 'scheduled'
-      ? supabase.from('ride_requests').select(fields).eq('status', 'open').neq('passengerId', driverId)
-        .gte('departAt', laterOf(from, searchCutoff())).lte('departAt', to)
-      : Promise.resolve({ data: null, error: null }),
-    supabase.from('ride_offers')
-      .select(`status, fare, pickedUpAt, droppedOffAt, ride_requests!inner(${fields})`)
-      .eq('rideId', trip.rideId),
-  ]);
-  if (searching.error) throw searching.error;
+  const offers = await supabase.from('ride_offers')
+    .select(`status, fare, pickedUpAt, droppedOffAt, ride_requests!inner(${fields})`)
+    .eq('rideId', trip.rideId);
   if (offers.error) throw offers.error;
 
-  type RequestRow = NonNullable<typeof searching.data>[number];
+  type RequestRow = PlanningRequest & { departAt: string | null; directKm: number | null };
   type OfferRow = {
     status: OfferStatus;
     fare: number | null;
@@ -246,14 +242,11 @@ async function loadRequests(trip: Trip, driverId: string) {
     ride_requests: RequestRow;
   };
   const linked = (offers.data ?? []) as unknown as OfferRow[];
-  const offeredIds = new Set(linked.map((offer) => offer.ride_requests.id));
   const candidates = [
     ...linked.filter(({ status, ride_requests }) =>
       status === 'accepted' || (trip.status === 'scheduled' && status === 'pending'
-        && ['open', 'pending'].includes(ride_requests.status) && !isExpired(ride_requests.departAt)),
+        && ['open', 'pending'].includes(ride_requests.status ?? '') && !isExpired(ride_requests.departAt)),
     ).map((offer) => ({ row: offer.ride_requests, status: offer.status, fare: offer.fare })),
-    ...(searching.data ?? []).filter((row) => !offeredIds.has(row.id))
-      .map((row) => ({ row, status: 'open', fare: null })),
   ];
   const found: Req[] = [];
   for (const { row: r, status, fare } of candidates) {
@@ -308,6 +301,7 @@ async function loadRequests(trip: Trip, driverId: string) {
 export async function declineRequest(rideId: string, requestId: string) {
   const { error } = await supabase.rpc('decline_offer', { request_id: requestId, ride_id: rideId });
   if (error) throw error;
+  settlePayments({ requestId });
 }
 
 const planningFields = 'id, passengerId, pickupLat, pickupLng, dropoffLat, dropoffLng, directMin, status';
@@ -480,7 +474,7 @@ function reconcilePickupPlan(trip: Trip, accepted: readonly PlanningRequest[]) {
 }
 
 export async function loadDriverRideState(trip: Trip, driverId: string): Promise<DriverRideState> {
-  const { requests, accepted, progress } = await loadRequests(trip, driverId);
+  const { requests, accepted, progress } = await loadRequests(trip);
   if (trip.status !== 'scheduled' || pickupPlanMatches(trip.plan, accepted)) {
     return { trip, requests, accepted, progress };
   }
@@ -592,6 +586,8 @@ export async function acceptPlannedRequest(
       request_id: requestId, ride_id: rideId, new_plan: plan,
     });
     if (error) throw error;
+    // Release the rider's holds on the other drivers they asked.
+    settlePayments({ requestId });
     return { kind: 'accepted', trip: { ...trip, plan } };
   } finally {
     acceptingRides.delete(rideId);
@@ -747,10 +743,6 @@ export async function loadOpenPassengerRequest(requestId: string, passengerId: s
   return data;
 }
 
-export async function sendRequest(requestId: string, rideId: string) {
-  const { error } = await supabase.rpc('send_offer', { request_id: requestId, ride_id: rideId });
-  if (error) throw error;
-}
 
 export type OverdueRide = {
   rideId: string;
@@ -955,10 +947,12 @@ export async function cancelOtherSearches(passengerId: string, keepId: string, w
 export async function cancelBooking(requestId: string) {
   const { error } = await supabase.rpc('cancel_booking', { request_id: requestId });
   if (error) throw error;
+  settlePayments({ requestId });
 }
 
 // Driver: cancel a posted trip.
 export async function cancelPostedRide(rideId: string) {
   const { error } = await supabase.rpc('cancel_ride', { ride_id: rideId });
   if (error) throw error;
+  settlePayments({ rideId });
 }

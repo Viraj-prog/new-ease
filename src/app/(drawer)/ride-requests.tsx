@@ -122,7 +122,6 @@ export default function RideRequestsScreen() {
 
   const groups = [
     { label: 'Requests for this trip', status: 'pending', empty: 'No pending requests.' },
-    { label: 'Nearby riders', status: 'open', empty: 'No nearby riders are searching.' },
     { label: 'Accepted passengers', status: 'accepted', empty: 'No passengers accepted yet.' },
   ];
   const retryPassenger = decisionError?.retry;
