@@ -1,6 +1,6 @@
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { money, type Item } from '@/lib/delivery';
-import { orderStage, type ActiveOrder, type OrderStage } from '@/lib/deliveryOrders';
+import { orderBreakdown, orderStage, type ActiveOrder, type OrderStage } from '@/lib/deliveryOrders';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
@@ -47,11 +47,7 @@ export default function OrderView({ order, items, cancelling, onCancel }: Props)
     { label: `Delivered${order.dropoffText ? ` to ${order.dropoffText}` : ''}`, state: state('delivered') },
   ];
 
-  const lines = order.items.map((line) => ({ line, item: items.find((i) => i.id === line.id) }));
-  // The fee is what the total holds beyond the items: the driver's price per km times the
-  // distance from their store.
-  const itemsCents = lines.reduce((sum, { line, item }) => sum + (item ? Math.round(item.price * 100) * line.qty : 0), 0);
-  const feeCents = order.total === null || lines.some((l) => !l.item) ? null : Math.round(order.total * 100) - itemsCents;
+  const { lines, feeCents } = orderBreakdown(order, items);
 
   return (
     <View style={styles.screen}>

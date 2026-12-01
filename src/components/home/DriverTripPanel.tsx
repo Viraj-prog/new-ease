@@ -42,6 +42,7 @@ export default function DriverTripPanel(p: Props) {
     trip.status,
     busy || !!driver.marking,
     p.onFinished,
+    trip.kind,
   );
   // Every booked stop is marked (or nobody is booked): Finish trip becomes the main button.
   const allDone = driver.stops.every((s) => s.done);

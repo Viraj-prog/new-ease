@@ -1,5 +1,6 @@
 import type { PickupStop } from './pickupPlanner';
 import type { TripKind } from './rides';
+import type { StopProgress } from './stopProgress';
 
 // The words the driver's screens use for a trip's people and stops. A delivery trip carries
 // customers' orders, picked up at the store and delivered to each customer.
@@ -36,4 +37,28 @@ export function tripWords(kind: TripKind) {
         : `Riders within your ${divergence} divergence can request this trip.`,
     noneBooked: delivery ? 'No orders on this trip' : 'No passengers booked',
   };
+}
+
+// What finishing now would do to the passengers not marked yet. `null` when the marks could not
+// be read, so the driver is warned rather than told everyone is done.
+export function finishWarning(progress: StopProgress[] | null, kind: TripKind = 'ride') {
+  if (kind === 'delivery') {
+    // Orders are all picked up at the store when the trip starts; only deliveries are left.
+    if (!progress) return 'Could not check which orders are delivered. Any not marked count as delivered.';
+    const left = progress.filter((p) => !p.droppedOffAt).length;
+    if (!left) return 'Every order is delivered. The trip will move to History.';
+    return `${left === 1 ? '1 order is' : `${left} orders are`} not marked delivered. Finishing counts them as delivered.`;
+  }
+  if (!progress) {
+    return 'Could not check who is dropped off. Anyone not marked counts as completed.';
+  }
+  const waiting = progress.filter((p) => !p.pickedUpAt).length;
+  const inCar = progress.filter((p) => p.pickedUpAt && !p.droppedOffAt).length;
+  const people = (n: number) => (n === 1 ? '1 passenger' : `${n} passengers`);
+  const parts = [
+    waiting ? `${people(waiting)} ${waiting === 1 ? 'has' : 'have'} not been picked up` : '',
+    inCar ? `${people(inCar)} ${inCar === 1 ? 'is' : 'are'} still in your car` : '',
+  ].filter(Boolean);
+  if (!parts.length) return 'Everyone is dropped off. The trip will move to History.';
+  return `${parts.join(' and ')}. Finishing counts them as completed.`;
 }

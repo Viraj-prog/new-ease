@@ -4,7 +4,7 @@ import { useAuth } from '@/lib/auth';
 import { errText } from '@/lib/places';
 import { loadRideHistory } from '@/lib/previousTrips';
 import { useTheme } from '@/lib/theme';
-import { formatMoney, formatWalletAmount, walletSummary, type WalletEntry, type WalletSummary } from '@/lib/wallet';
+import { formatMoney, formatWalletAmount, walletLine, walletSummary, type WalletSummary } from '@/lib/wallet';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,12 +16,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // One Wallet for riders and drivers: what they earned driving and spent riding, from the fares of
 // completed trips. Riders are charged through Stripe (test mode); drivers are not paid out yet.
-// Who the money was with: "Drove Sam", "Rode with Alex", "Delivered for Sam", "Order from Alex".
-function walletLine(e: WalletEntry) {
-  if (e.role === 'driver') return `${e.delivery ? 'Delivered for' : 'Drove'} ${e.otherName ?? (e.delivery ? 'a customer' : 'a passenger')}`;
-  return `${e.delivery ? 'Order from' : 'Rode with'} ${e.otherName ?? 'a driver'}`;
-}
-
 export default function WalletScreen() {
   const { colors } = useTheme();
   const styles = makeStyles(colors);

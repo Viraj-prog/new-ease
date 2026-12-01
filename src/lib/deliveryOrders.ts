@@ -1,6 +1,7 @@
 import { isExpired, searchCutoff } from './expiry';
 import { classifyTrip, type Pt } from './geo';
 import type { PickupStop } from './pickupPlanner';
+import type { Item } from './delivery';
 import { getRoute } from './routing';
 import { saveRequest, type OrderLine, type Result, type RideStatus } from './rides';
 import { supabase } from './supabase';
@@ -200,6 +201,8 @@ export function deliveryStop(stops: readonly PickupStop[], requestId: string) {
 const dayTime = (iso: string) =>
   new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
+// The chip has one line: details stay short enough to fit beside the title.
+
 // The status chip: a short title and the detail after it.
 export function orderStatus(o: ActiveOrder): { stage: OrderStage; title: string; detail: string } {
   const stage = orderStage(o);
@@ -207,12 +210,22 @@ export function orderStatus(o: ActiveOrder): { stage: OrderStage; title: string;
     case 'waiting':
       return { stage, title: 'Order sent', detail: `Waiting on ${o.driverName}` };
     case 'accepted':
-      return { stage, title: 'Accepted', detail: o.departAt ? `Leaves the store ${dayTime(o.departAt)}` : `${o.driverName} has your order` };
+      return { stage, title: 'Accepted', detail: o.departAt ? `Leaves ${dayTime(o.departAt)}` : `${o.driverName} has it` };
     case 'on_the_way': {
       const stop = deliveryStop(o.stops, o.requestId);
       return { stage, title: 'On the way', detail: stop ? `You're stop ${stop.number} of ${stop.of}` : `${o.driverName} is on the way` };
     }
     case 'delivered':
-      return { stage, title: 'Delivered', detail: `${o.driverName} dropped off your order` };
+      return { stage, title: 'Delivered', detail: `by ${o.driverName}` };
   }
+}
+
+// The order page: each line with its item, the items' cost, and the delivery fee, which is what
+// the held total holds beyond the items (the driver's price per km times the distance). The fee
+// is null when the total is unknown or an item is no longer sold, so it cannot be worked out.
+export function orderBreakdown(order: Pick<ActiveOrder, 'items' | 'total'>, items: readonly Item[]) {
+  const lines = order.items.map((line) => ({ line, item: items.find((i) => i.id === line.id) }));
+  const itemsCents = lines.reduce((sum, { line, item }) => sum + (item ? Math.round(item.price * 100) * line.qty : 0), 0);
+  const feeCents = order.total === null || lines.some((l) => !l.item) ? null : Math.round(order.total * 100) - itemsCents;
+  return { lines, itemsCents, feeCents };
 }

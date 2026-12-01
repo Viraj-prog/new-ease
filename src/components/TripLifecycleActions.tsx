@@ -4,8 +4,9 @@ import { useAuth } from '@/lib/auth';
 import { buildGoogleMapsLegs } from '@/lib/googleMapsRoute';
 import { useNotify } from '@/lib/notify';
 import { errText } from '@/lib/places';
-import { finishTrip, loadDriverTrip, startTrip, type RideStatus } from '@/lib/rides';
-import { bookedStops, loadStopProgress, type StopProgress } from '@/lib/stopProgress';
+import { finishTrip, loadDriverTrip, startTrip, type RideStatus, type TripKind } from '@/lib/rides';
+import { finishWarning } from '@/lib/tripWords';
+import { bookedStops, loadStopProgress } from '@/lib/stopProgress';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import * as Linking from 'expo-linking';
@@ -37,23 +38,6 @@ async function loadDirections(rideId: string, driverId: string, resuming: boolea
   return buildGoogleMapsLegs(trip.start, trip.destination, remaining, resuming)[0];
 }
 
-// What finishing now would do to the passengers not marked yet. `null` when the marks could not
-// be read, so the driver is warned rather than told everyone is done.
-export function finishWarning(progress: StopProgress[] | null) {
-  if (!progress) {
-    return 'Could not check who is dropped off. Anyone not marked counts as completed.';
-  }
-  const waiting = progress.filter((p) => !p.pickedUpAt).length;
-  const inCar = progress.filter((p) => p.pickedUpAt && !p.droppedOffAt).length;
-  const people = (n: number) => (n === 1 ? '1 passenger' : `${n} passengers`);
-  const parts = [
-    waiting ? `${people(waiting)} ${waiting === 1 ? 'has' : 'have'} not been picked up` : '',
-    inCar ? `${people(inCar)} ${inCar === 1 ? 'is' : 'are'} still in your car` : '',
-  ].filter(Boolean);
-  if (!parts.length) return 'Everyone is dropped off. The trip will move to History.';
-  return `${parts.join(' and ')}. Finishing counts them as completed.`;
-}
-
 // Finishing a trip under way: asks first, saying who is not marked as dropped off, then finishes
 // it. Returns the function that asks and the dialog to render. `disabled` covers anything that
 // must settle first, such as a stop being marked.
@@ -62,6 +46,7 @@ export function useFinishTrip(
   status: RideStatus,
   disabled: boolean | undefined,
   onFinished: () => void,
+  kind: TripKind = 'ride',
 ): { finishing: boolean; askFinish: () => void; finishDialog: ReactNode } {
   const { session } = useAuth();
   const userId = session?.user.id;
@@ -92,7 +77,7 @@ export function useFinishTrip(
     if (finishing || disabled || checking.current || status !== 'in_progress') return;
     checking.current = true;
     try {
-      setWarning(finishWarning(await loadStopProgress(rideId).catch(() => null)));
+      setWarning(finishWarning(await loadStopProgress(rideId).catch(() => null), kind));
     } finally {
       checking.current = false;
     }

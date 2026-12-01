@@ -62,3 +62,9 @@ export function formatWalletAmount(entry: Pick<WalletEntry, 'role' | 'amount' | 
 }
 
 export const formatMoney = (amount: number) => `$${amount.toFixed(2)}`;
+
+// Who the money was with: "Drove Sam", "Rode with Alex", "Delivered for Sam", "Order from Alex".
+export function walletLine(e: Pick<WalletEntry, 'role' | 'delivery' | 'otherName'>) {
+  if (e.role === 'driver') return `${e.delivery ? 'Delivered for' : 'Drove'} ${e.otherName ?? (e.delivery ? 'a customer' : 'a passenger')}`;
+  return `${e.delivery ? 'Order from' : 'Rode with'} ${e.otherName ?? 'a driver'}`;
+}
