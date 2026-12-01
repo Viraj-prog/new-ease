@@ -165,6 +165,7 @@ export default function TripScreen({ kind = 'ride' }: { kind?: TripKind }) {
   // The ride gets the taller sheet. A ride found as the app opens can arrive before the sheet has
   // been laid out, which ignores the call, so it is repeated once the sheet is on screen.
   const [sheetShown, setSheetShown] = useState(false);
+  const [initialSnap] = useState(delivery ? SNAP.FULL : SNAP.MID);
   useEffect(() => {
     if (tripId && view === 'trip') sheetRef.current?.snapToIndex(SNAP.TRIP);
     else if (view === 'home') sheetRef.current?.snapToIndex(SNAP.MID);
@@ -591,8 +592,9 @@ export default function TripScreen({ kind = 'ride' }: { kind?: TripKind }) {
 
           <BottomSheet
             ref={sheetRef}
-            // The delivery screen opens straight onto its form, at full height.
-            index={delivery && view === 'plan' ? SNAP.FULL : SNAP.MID}
+            // Only where the sheet starts: a new value would move it. The delivery screen opens
+            // straight onto its form, at full height.
+            index={initialSnap}
             onChange={() => setSheetShown(true)}
             snapPoints={snapPoints}
             animatedPosition={sheetPosition}
