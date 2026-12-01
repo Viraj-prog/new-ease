@@ -129,13 +129,20 @@ export type ActiveOrder = {
   items: OrderLine[];
   dropoffText: string | null;
   stops: PickupStop[];
+  // Set once the order is no longer under way: how it ended.
+  ended?: OrderEnd | null;
 };
+
+// How an order that is no longer under way ended: the driver finished the trip, cancelled it or
+// turned the order down, or it closed some other way (it expired or the customer cancelled it).
+export type OrderEnd = 'completed' | 'driver_cancelled' | 'declined' | 'closed';
 
 type OrderRow = {
   requestId: string;
   status: string;
   fare: number | null;
   droppedOffAt: string | null;
+  cancelledByDriver?: boolean;
   ride_requests: { passengerId: string; orderItems: OrderLine[] | null; dropoffText: string | null };
   rides: {
     rideId: string;
@@ -164,28 +171,63 @@ export async function loadActiveOrder(customerId: string): Promise<ActiveOrder |
 
   const orders = ((data ?? []) as unknown as OrderRow[])
     .filter((o) => o.rides && (o.status === 'accepted' || (o.rides.status === 'scheduled' && !isExpired(o.rides.departAt))))
-    .map((o): ActiveOrder => ({
-      requestId: o.requestId,
-      rideId: o.rides!.rideId,
-      offerStatus: o.status === 'accepted' ? 'accepted' : 'pending',
-      rideStatus: o.rides!.status,
-      departAt: o.rides!.departAt,
-      driverName: fullName(o.rides!.drivers?.users),
-      droppedOffAt: o.droppedOffAt,
-      total: o.fare === null ? null : Number(o.fare),
-      items: o.ride_requests.orderItems ?? [],
-      dropoffText: o.ride_requests.dropoffText,
-      stops: Array.isArray(o.rides!.plan?.stops) ? o.rides!.plan!.stops! : [],
-    }));
+    .map(toOrder);
   const rank = (o: ActiveOrder) =>
     o.rideStatus === 'in_progress' ? 0 : o.offerStatus === 'accepted' ? 1 : 2;
   orders.sort((a, b) => rank(a) - rank(b) || (a.departAt ?? '').localeCompare(b.departAt ?? ''));
   return orders[0] ?? null;
 }
 
+function toOrder(o: OrderRow): ActiveOrder {
+  return {
+    requestId: o.requestId,
+    rideId: o.rides!.rideId,
+    offerStatus: o.status === 'accepted' ? 'accepted' : 'pending',
+    rideStatus: o.rides!.status,
+    departAt: o.rides!.departAt,
+    driverName: fullName(o.rides!.drivers?.users),
+    droppedOffAt: o.droppedOffAt,
+    total: o.fare === null ? null : Number(o.fare),
+    items: o.ride_requests.orderItems ?? [],
+    dropoffText: o.ride_requests.dropoffText,
+    stops: Array.isArray(o.rides!.plan?.stops) ? o.rides!.plan!.stops! : [],
+  };
+}
+
+// How an order ended, from its offer and its trip. Null while it is still waiting or under way.
+export function orderEnd(o: { status: string; cancelledByDriver?: boolean; rideStatus: RideStatus }): OrderEnd | null {
+  if (o.status === 'accepted' && o.rideStatus === 'completed') return 'completed';
+  if (o.cancelledByDriver || (o.status === 'accepted' && o.rideStatus === 'cancelled')) return 'driver_cancelled';
+  if (o.status === 'declined') return 'declined';
+  if (o.status === 'pending' || o.status === 'accepted') return null;
+  return 'closed';
+}
+
+// One order as it is now, however it ended, so the order page can keep showing it once it is no
+// longer under way. Null if it cannot be read.
+export async function loadOrder(requestId: string): Promise<ActiveOrder | null> {
+  const { data, error } = await supabase
+    .from('ride_offers')
+    .select(
+      `requestId, status, fare, droppedOffAt, cancelledByDriver,
+       ride_requests!inner ( passengerId, kind, orderItems, dropoffText ),
+       rides!inner ( rideId, status, departAt, plan, drivers ( users ( firstName, lastName ) ) )`,
+    )
+    .eq('requestId', requestId)
+    .order('createdAt', { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  const row = ((data ?? []) as unknown as OrderRow[])[0];
+  if (!row?.rides) return null;
+  // An order that is still open but no longer listed has expired.
+  const ended = orderEnd({ status: row.status, cancelledByDriver: row.cancelledByDriver, rideStatus: row.rides.status }) ?? 'closed';
+  return { ...toOrder(row), ended };
+}
+
 export type OrderStage = 'waiting' | 'accepted' | 'on_the_way' | 'delivered';
 
-export function orderStage(o: Pick<ActiveOrder, 'offerStatus' | 'rideStatus' | 'droppedOffAt'>): OrderStage {
+export function orderStage(o: Pick<ActiveOrder, 'offerStatus' | 'rideStatus' | 'droppedOffAt' | 'ended'>): OrderStage {
+  if (o.ended === 'completed') return 'delivered';
   if (o.offerStatus === 'pending') return 'waiting';
   if (o.droppedOffAt) return 'delivered';
   return o.rideStatus === 'in_progress' ? 'on_the_way' : 'accepted';

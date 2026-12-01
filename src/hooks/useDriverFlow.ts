@@ -13,6 +13,7 @@ import {
   type TripKind,
 } from '@/lib/rides';
 import { bookedStops, markStop, type StopMark } from '@/lib/stopProgress';
+import { tripWords } from '@/lib/tripWords';
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { BACKUP_CHECK_MS, useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -245,7 +246,7 @@ export function useDriverFlow(userId: string | undefined, active = true, kind: T
   const stops = trip?.status === 'in_progress' && currentRide
     ? bookedStops(trip.plan?.stops ?? [], currentRide.progress).map((s) => ({
         ...s,
-        name: passengers.find((p) => p.id === s.stop.requestId)?.name ?? 'your passenger',
+        name: passengers.find((p) => p.id === s.stop.requestId)?.name ?? tripWords(kind).them,
       }))
     : [];
   const visible = trip?.status === 'scheduled'

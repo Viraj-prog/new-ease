@@ -98,13 +98,9 @@ export default function TripScreen({ kind = 'ride' }: { kind?: TripKind }) {
     });
   }
 
-  // The driver said yes: go Home. The trip updates check announces it.
-  function onBooked() {
-    results.setListOpen(false);
-    closePlan();
-  }
-
-  const passenger = usePassengerFlow(userId, onBooked);
+  // When the driver says yes, the rider stays where they are: the trip updates check announces it
+  // and the waiting screen turns into the booked trip.
+  const passenger = usePassengerFlow(userId);
   const driver = useDriverFlow(userId, driverMode, kind);
 
   // Delivery: only drivers post delivery trips. A rider becomes a driver the first time, as when
@@ -383,10 +379,15 @@ export default function TripScreen({ kind = 'ride' }: { kind?: TripKind }) {
   const { waiting, count: waitingCount } = useWaitingRequest(userId, !driverMode && !showPlan);
 
   // Rider: their booked trip, as a card on Home that opens a progress screen over the map.
-  const riderTrip = useRiderTrip(userId, !driverMode);
+  const { trip: riderTrip, ended: endedRiderTrip, clearEnded: clearEndedRiderTrip } = useRiderTrip(userId, !driverMode);
   const [riderTripOpen, setRiderTripOpen] = useState(false);
-  const showRiderTrip = riderTripOpen && !!riderTrip && !driverMode;
-  const closeRiderTrip = useCallback(() => setRiderTripOpen(false), []);
+  // An open trip screen keeps showing the trip once it is over for the rider, until they leave it.
+  const shownRiderTrip = riderTrip ?? (riderTripOpen ? endedRiderTrip : null);
+  const showRiderTrip = riderTripOpen && !!shownRiderTrip && !driverMode;
+  const closeRiderTrip = useCallback(() => {
+    setRiderTripOpen(false);
+    clearEndedRiderTrip();
+  }, [clearEndedRiderTrip]);
   // Rider: cancel their booking from the trip screen. The payments function charges or releases
   // the hold, depending on whether the trip had started.
   const [cancellingBooking, setCancellingBooking] = useState(false);
@@ -469,7 +470,7 @@ export default function TripScreen({ kind = 'ride' }: { kind?: TripKind }) {
     trip: showTrip ? driver.trip : null,
     preview: previewNow,
     requestMarkers: driver.markers,
-    riderRoute: waitingDriver?.route ?? (showRiderTrip ? riderTrip?.route : undefined),
+    riderRoute: waitingDriver?.route ?? (showRiderTrip ? shownRiderTrip?.route : undefined),
     detour: driver.popup && popupEstimate?.kind === 'available'
       ? { requestId: driver.popup.id, route: popupEstimate.route, stops: popupEstimate.stops }
       : null,
@@ -528,7 +529,7 @@ export default function TripScreen({ kind = 'ride' }: { kind?: TripKind }) {
         detour={map.detour}
         markers={map.markers}
         plannedStops={(showTrip ? driver.liveStops : undefined)
-          ?? (showRiderTrip ? riderTrip?.stops : undefined) ?? map.plannedStops}
+          ?? (showRiderTrip ? shownRiderTrip?.stops : undefined) ?? map.plannedStops}
         // Fit the route into the map area left visible above the sheet.
         padding={{
           top: insets.top + 90,
@@ -538,12 +539,12 @@ export default function TripScreen({ kind = 'ride' }: { kind?: TripKind }) {
         }}
       />
 
-      {showRiderTrip && riderTrip ? (
+      {showRiderTrip && shownRiderTrip ? (
         <RiderTripView
-          trip={riderTrip}
+          trip={shownRiderTrip}
           cancelling={cancellingBooking}
           onClose={closeRiderTrip}
-          onCancel={() => void cancelRiderBooking(riderTrip.requestId)}
+          onCancel={() => void cancelRiderBooking(shownRiderTrip.requestId)}
         />
       ) : waitingDriver ? (
         <RequestWaiting
@@ -554,6 +555,11 @@ export default function TripScreen({ kind = 'ride' }: { kind?: TripKind }) {
           onHome={() => {
             setFromBanner(false);
             closePlan();
+          }}
+          onViewTrip={() => {
+            setFromBanner(false);
+            closePlan();
+            setRiderTripOpen(true);
           }}
           onCancel={async () => {
             if (await passenger.cancelSearch()) {

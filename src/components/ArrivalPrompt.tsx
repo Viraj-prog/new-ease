@@ -48,7 +48,7 @@ async function findArrival(driverId: string): Promise<Arrival | null> {
   // passenger is not picked up out of order.
   const next = stops.find((s) => !s.done);
   if (next && haversineKm(here, next.stop) <= ARRIVE_KM) {
-    const name = await loadPassengerName(next.stop.requestId);
+    const name = await loadPassengerName(next.stop.requestId, trip.kind);
     return { rideId: trip.rideId, kind: next.stop.type, requestId: next.stop.requestId, name, tripKind: trip.kind };
   }
   return stops.every((s) => s.done) && haversineKm(here, trip.destination) <= ARRIVE_KM

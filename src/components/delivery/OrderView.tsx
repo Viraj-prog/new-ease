@@ -1,6 +1,7 @@
 import ConfirmDialog from '@/components/ConfirmDialog';
+import InlineNotice from '@/components/InlineNotice';
 import { money, type Item } from '@/lib/delivery';
-import { orderBreakdown, orderStage, type ActiveOrder, type OrderStage } from '@/lib/deliveryOrders';
+import { orderBreakdown, orderStage, type ActiveOrder, type OrderEnd, type OrderStage } from '@/lib/deliveryOrders';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
@@ -20,6 +21,13 @@ type Props = {
 type StepState = 'done' | 'now' | 'next';
 const ORDER: OrderStage[] = ['waiting', 'accepted', 'on_the_way', 'delivered'];
 
+// Why an order that did not reach the customer is closed.
+const CLOSED: Record<Exclude<OrderEnd, 'completed'>, string> = {
+  driver_cancelled: 'Your driver cancelled this order. Your hold was released.',
+  declined: 'Your driver could not take this order. Your hold was released. Nothing was charged.',
+  closed: 'This order is closed. It is in Scheduled Trips, under History.',
+};
+
 const dayTime = (iso: string) =>
   new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -32,6 +40,7 @@ export default function OrderView({ order, items, cancelling, onCancel }: Props)
   const stage = orderStage(order);
   const at = ORDER.indexOf(stage);
   const started = order.rideStatus === 'in_progress';
+  const ended = order.ended ?? null;
   const state = (s: OrderStage): StepState => {
     const i = ORDER.indexOf(s);
     return i < at || stage === 'delivered' ? 'done' : i === at ? 'now' : 'next';
@@ -55,6 +64,7 @@ export default function OrderView({ order, items, cancelling, onCancel }: Props)
         contentContainerStyle={{ paddingTop: insets.top + 72, paddingBottom: insets.bottom + 32, paddingHorizontal: 20, gap: 14 }}
       >
         <Text style={styles.title}>Your order</Text>
+        {!!ended && ended !== 'completed' && <InlineNotice message={CLOSED[ended]} />}
 
         <View style={styles.steps}>
           {steps.map((s) => (
@@ -86,11 +96,17 @@ export default function OrderView({ order, items, cancelling, onCancel }: Props)
           <Text style={styles.total}>Total</Text>
           <Text style={styles.total}>{order.total === null ? '' : money(order.total)}</Text>
         </View>
-        <Text style={styles.hint}>
-          {stage === 'delivered' ? 'Your card is charged when the driver finishes the trip.' : 'Held on your card. You are charged once it is delivered.'}
-        </Text>
+        {ended !== 'completed' && !!ended ? null : (
+          <Text style={styles.hint}>
+            {ended === 'completed'
+              ? 'Your card was charged. The order is in Scheduled Trips, under History.'
+              : stage === 'delivered'
+                ? 'Your card is charged when the driver finishes the trip.'
+                : 'Held on your card. You are charged once it is delivered.'}
+          </Text>
+        )}
 
-        {stage !== 'delivered' && (
+        {stage !== 'delivered' && !ended && (
           <Pressable hitSlop={8} onPress={() => setConfirm(true)} disabled={cancelling} style={styles.cancel}>
             <Text style={styles.cancelText}>{cancelling ? 'Cancelling…' : 'Cancel order'}</Text>
           </Pressable>

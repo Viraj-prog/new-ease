@@ -50,6 +50,18 @@ type Props = {
   onUnsetSaved: (label: string) => void;
 };
 
+// The time now, kept current while `live`, so a "leave now" trip shows the real time even when
+// the form has been open for a while.
+function useNow(live: boolean) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(() => setNow(new Date()), 10_000);
+    return () => clearInterval(timer);
+  }, [live]);
+  return now;
+}
+
 function formatWhen(d: Date) {
   const day = d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
   const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -86,6 +98,8 @@ function Detail(p: {
 export default function PlanForm(p: Props) {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
+  // No time chosen means leave now.
+  const now = useNow(!p.when);
   const [destFocused, setDestFocused] = useState(false);
   const [pickupFocused, setPickupFocused] = useState(false);
   // Pressing anywhere on a field's row should start typing, not just on the text itself.
@@ -257,7 +271,7 @@ export default function PlanForm(p: Props) {
 
       {/* When the trip leaves and, for a driver, the two trip settings. */}
       <View style={[styles.card, styles.details]}>
-        <Detail label='When' value={formatWhen(p.when ?? new Date())} onPress={p.onPickDate} />
+        <Detail label='When' value={formatWhen(p.when ?? now)} onPress={p.onPickDate} />
         {p.driverOptions && (
           <>
             <View style={styles.detailDivider} />

@@ -1,9 +1,10 @@
 import BackButton from '@/components/BackButton';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import InlineNotice from '@/components/InlineNotice';
 import MapTitleChip from '@/components/MapTitleChip';
 import PressButton from '@/components/PressButton';
 import { formatDriverDeparture } from '@/lib/driverExtras';
-import { pickupStopNumber, riderStage, type RiderTrip } from '@/lib/riderTrip';
+import { pickupStopNumber, riderStage, type RiderTrip, type RiderTripEnd } from '@/lib/riderTrip';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
@@ -25,6 +26,13 @@ const initialsOf = (name: string) =>
 
 type StepState = 'done' | 'now' | 'next';
 
+// Why a booking that did not reach its drop-off is over.
+const CLOSED: Record<Exclude<RiderTripEnd, 'finished'>, string> = {
+  no_show: 'You were marked as a no show, so this booking was cancelled.',
+  driver_cancelled: 'Your driver cancelled this trip.',
+  cancelled: 'This booking was cancelled. It is in Scheduled Trips, under History.',
+};
+
 // Rider: how their booked trip is going, over the map with the driver's route. Opened from the
 // trip card on Home; it updates by itself as the driver starts the trip and marks the pickup.
 export default function RiderTripView({ trip, cancelling, onClose, onCancel }: Props) {
@@ -35,6 +43,7 @@ export default function RiderTripView({ trip, cancelling, onClose, onCancel }: P
   const stop = pickupStopNumber(trip.stops, trip.requestId);
   const pickedUp = stage === 'in_car' || stage === 'dropped_off';
   const started = stage !== 'booked';
+  const ended = trip.ended ?? null;
   const [confirm, setConfirm] = useState(false);
 
   const steps: { label: string; state: StepState }[] = [
@@ -58,6 +67,14 @@ export default function RiderTripView({ trip, cancelling, onClose, onCancel }: P
     in_car: 'On your way',
     dropped_off: 'Dropped off',
   }[stage];
+  // What the card says about the fare, which depends on how far the trip got.
+  const money = ended === 'finished' && trip.rideStatus === 'completed'
+    ? 'Your card was charged. The trip is in Scheduled Trips, under History.'
+    : stage === 'dropped_off'
+      ? 'You are charged when the driver finishes the trip.'
+      : ended
+        ? null
+        : 'Your fare is held on your card. You are charged when the trip ends.';
 
   return (
     <>
@@ -80,7 +97,8 @@ export default function RiderTripView({ trip, cancelling, onClose, onCancel }: P
           </View>
         </View>
 
-        <Text style={styles.money}>Your fare is held on your card. You are charged when the trip ends.</Text>
+        {!!ended && ended !== 'finished' && <InlineNotice style={styles.notice} message={CLOSED[ended]} />}
+        {!!money && <Text style={styles.money}>{money}</Text>}
 
         <View style={styles.steps}>
           {steps.map((s) => (
@@ -98,7 +116,7 @@ export default function RiderTripView({ trip, cancelling, onClose, onCancel }: P
         <PressButton ghost style={styles.outline} onPress={onClose}>
           <Text style={styles.outlineText}>Back to Home</Text>
         </PressButton>
-        {stage !== 'dropped_off' && (
+        {stage !== 'dropped_off' && !ended && (
           <Pressable hitSlop={8} onPress={() => setConfirm(true)} disabled={cancelling} style={styles.cancel}>
             <Text style={styles.cancelText}>{cancelling ? 'Cancelling…' : 'Cancel trip'}</Text>
           </Pressable>
@@ -159,6 +177,7 @@ const makeStyles = (c: Colors) =>
     personText: { flex: 1, gap: 2 },
     name: { fontFamily: fonts.semibold, fontSize: 18, color: c.text },
     sub: { fontFamily: fonts.regular, fontSize: 14, color: c.textSecondary },
+    notice: { marginTop: 14 },
     money: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: c.textSecondary, marginTop: 14, paddingHorizontal: 4 },
     steps: { gap: 14, marginTop: 18, paddingHorizontal: 4 },
     step: { flexDirection: 'row', alignItems: 'center', gap: 12 },

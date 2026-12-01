@@ -20,6 +20,8 @@ type Props = {
   onAskAnother: () => void;
   // Back to Home; the request stays open and shows as a banner there.
   onHome: () => void;
+  // Once the driver has accepted: open the booked trip's progress screen.
+  onViewTrip: () => void;
   // Withdraws the request and closes the search.
   onCancel: () => void;
 };
@@ -29,7 +31,7 @@ const initialsOf = (name: string) =>
 
 // Rider: what happens after a request is sent. The driver's route shows on the map above; this
 // card says who was asked, what happens next and how to back out.
-export default function RequestWaiting({ driver, status, cancelling, onAskAnother, onHome, onCancel }: Props) {
+export default function RequestWaiting({ driver, status, cancelling, onAskAnother, onHome, onViewTrip, onCancel }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = makeStyles(colors);
@@ -38,19 +40,23 @@ export default function RequestWaiting({ driver, status, cancelling, onAskAnothe
   const name = driver.driverName || 'The driver';
   // Declined, or closed because the request went elsewhere.
   const turnedDown = status === 'declined' || status === 'taken' || status === 'cancelled';
+  // The driver said yes while this screen was open: it becomes the booked trip, in place.
+  const booked = status === 'accepted';
 
   const steps: { label: string; state: 'done' | 'now' | 'next' | 'failed' }[] = [
     { label: 'Request sent', state: 'done' },
     turnedDown
       ? { label: `${name} can't take you`, state: 'failed' }
-      : { label: `${name} is looking at your request`, state: 'now' },
-    { label: 'Booked, with your pickup time', state: 'next' },
+      : booked
+        ? { label: `${name} accepted your request`, state: 'done' }
+        : { label: `${name} is looking at your request`, state: 'now' },
+    { label: 'Booked, with your pickup time', state: booked ? 'done' : 'next' },
   ];
 
   return (
     <>
-      <MapTitleChip title={turnedDown ? 'Request declined' : 'Request sent'} />
-      <BackButton onPress={onAskAnother} />
+      <MapTitleChip title={turnedDown ? 'Request declined' : booked ? 'Trip booked' : 'Request sent'} />
+      <BackButton onPress={booked ? onHome : onAskAnother} />
 
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
         <View style={styles.person}>
@@ -83,7 +89,11 @@ export default function RequestWaiting({ driver, status, cancelling, onAskAnothe
           ))}
         </View>
 
-        {turnedDown ? (
+        {booked ? (
+          <PressButton key='trip' style={styles.main} onPress={onViewTrip}>
+            <Text style={styles.mainText}>View trip</Text>
+          </PressButton>
+        ) : turnedDown ? (
           // Separate keys, so Android builds a fresh button instead of restyling the outline one.
           <PressButton key='ask' style={styles.main} onPress={onAskAnother}>
             <Text style={styles.mainText}>Ask another driver</Text>
@@ -93,6 +103,13 @@ export default function RequestWaiting({ driver, status, cancelling, onAskAnothe
             <Text style={styles.outlineText}>Back to Home</Text>
           </PressButton>
         )}
+        {booked ? (
+          <View style={styles.links}>
+            <Pressable hitSlop={8} onPress={onHome}>
+              <Text style={styles.link}>Back to Home</Text>
+            </Pressable>
+          </View>
+        ) : (
         <View style={styles.links}>
           {!turnedDown && (
             <Pressable hitSlop={8} onPress={onAskAnother}>
@@ -105,6 +122,7 @@ export default function RequestWaiting({ driver, status, cancelling, onAskAnothe
             </Text>
           </Pressable>
         </View>
+        )}
       </View>
 
       <ConfirmDialog

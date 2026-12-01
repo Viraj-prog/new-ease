@@ -1,6 +1,8 @@
 import type { PickupStop } from '@/lib/pickupPlanner';
 import { settlePayments } from '@/lib/payments';
 import { supabase } from '@/lib/supabase';
+import type { TripKind } from '@/lib/rides';
+import { tripWords } from '@/lib/tripWords';
 
 // What has happened to each booked passenger on a trip that is under way.
 
@@ -36,13 +38,14 @@ export async function loadStopProgress(rideId: string): Promise<StopProgress[]> 
 }
 
 // The first and last name on a booking on the driver's trip.
-export async function loadPassengerName(requestId: string): Promise<string> {
+export async function loadPassengerName(requestId: string, kind: TripKind = 'ride'): Promise<string> {
+  const fallback = tripWords(kind).them;
   const { data: request } = await supabase
     .from('ride_requests').select('passengerId').eq('id', requestId).maybeSingle();
-  if (!request) return 'your passenger';
+  if (!request) return fallback;
   const { data } = await supabase
     .from('users').select('firstName, lastName').eq('userId', request.passengerId).maybeSingle();
-  return `${data?.firstName ?? ''} ${data?.lastName ?? ''}`.trim() || 'your passenger';
+  return `${data?.firstName ?? ''} ${data?.lastName ?? ''}`.trim() || fallback;
 }
 
 // Driver, trip under way: record a pickup, a drop-off, or a passenger who did not show up.

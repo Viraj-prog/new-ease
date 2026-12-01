@@ -62,7 +62,9 @@ export default function DeliveryScreen() {
   const places = useSavedTrips(userId);
   const notify = useNotify();
   const holdAndSend = useHoldAndSend();
-  const { order, refresh: refreshOrder } = useActiveOrder(userId);
+  const { order, ended: endedOrder, clearEnded, refresh: refreshOrder } = useActiveOrder(userId);
+  // The order page keeps showing an order once it has ended, until the customer leaves it.
+  const shownOrder = order ?? endedOrder;
 
   const [stores, setStores] = useState<Store[]>(BUILT_IN);
   const [cart, setCart] = useState<Cart>({});
@@ -101,7 +103,11 @@ export default function DeliveryScreen() {
     if (match === 'list') setMatch('best');
     else if (match === 'best') closeMatch();
     else if (step.name === 'item') setStep(step.from === 'cart' ? { name: 'cart' } : { name: 'stores' });
-    else if (step.name === 'cart' || step.name === 'order') setStep({ name: 'stores' });
+    else if (step.name === 'cart') setStep({ name: 'stores' });
+    else if (step.name === 'order') {
+      clearEnded();
+      setStep({ name: 'stores' });
+    }
     else if (step.name === 'dropoff') setStep({ name: 'cart' });
   }
 
@@ -217,6 +223,7 @@ export default function DeliveryScreen() {
     try {
       await cancelBooking(order.requestId);
       notify({ kind: 'success', title: 'Order cancelled' });
+      clearEnded();
       setStep({ name: 'stores' });
       refreshOrder();
     } catch (e) {
@@ -287,8 +294,8 @@ export default function DeliveryScreen() {
               onNext={findDriver}
             />
           )}
-          {step.name === 'order' && order && (
-            <OrderView order={order} items={store?.items ?? []} cancelling={cancelling} onCancel={() => void cancelOrder()} />
+          {step.name === 'order' && shownOrder && (
+            <OrderView order={shownOrder} items={store?.items ?? []} cancelling={cancelling} onCancel={() => void cancelOrder()} />
           )}
 
           {/* Best match: dims the page and floats the driver's card over it. */}

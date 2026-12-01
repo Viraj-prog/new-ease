@@ -106,6 +106,9 @@ function riderEvent(was: OfferState | undefined, now: OfferState): TripEvent | n
     if (now.ride === 'completed' && was.ride !== 'completed') {
       return event('success', 'Your trip is finished', `Trip to ${now.destination}`, 3);
     }
+    if (now.dropped && !was.dropped) {
+      return event('success', 'You have been dropped off', 'You are charged when the driver finishes the trip.', 1);
+    }
     if (now.ride === 'in_progress' && was.ride !== 'in_progress') {
       return event('success', 'Your trip has started', '{name} started the trip', 1);
     }
@@ -129,6 +132,9 @@ function orderEvent(
   }
   if (now.offer === 'accepted') {
     if (was?.offer !== 'accepted') return event('success', 'Order accepted', '{name} will deliver your order', 2);
+    if (now.ride === 'completed' && was.ride !== 'completed') {
+      return event('success', 'Order complete', '{name} finished the trip. Your card was charged.', 3);
+    }
     if (now.dropped && !was.dropped) return event('success', 'Your order was delivered', '{name} dropped it off', 1);
     if (now.ride === 'in_progress' && was.ride !== 'in_progress') {
       return event('success', 'Your order is on the way', '{name} left the store', 1);

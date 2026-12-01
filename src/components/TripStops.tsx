@@ -38,7 +38,9 @@ export function NextStop({ stops, busy, onMark, onFinish, finishing, kind = 'rid
   const next = stops.find((s) => !s.done);
   if (!next) {
     return (
-      <View style={styles.card}>
+      // Its own key, so Android builds a fresh card and button instead of restyling the stop's
+      // buttons (which left the button with no label).
+      <View key='finish' style={styles.card}>
         <Text style={styles.label}>{stops.length ? 'All stops done' : words.noneBooked}</Text>
         <Text style={styles.title}>Finish the trip when you arrive.</Text>
         <View style={styles.row}>
@@ -58,7 +60,7 @@ export function NextStop({ stops, busy, onMark, onFinish, finishing, kind = 'rid
   const pickup = next.stop.type === 'pickup';
 
   return (
-    <View style={styles.card}>
+    <View key='next' style={styles.card}>
       <Text style={styles.label}>Next stop</Text>
       <Text style={styles.title}>{stopTitle(next.stop.type, next.name, kind)}</Text>
       <View style={styles.row}>

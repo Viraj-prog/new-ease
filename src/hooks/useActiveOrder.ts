@@ -1,13 +1,17 @@
 import { BACKUP_CHECK_MS, useLiveRefresh } from '@/hooks/useLiveRefresh';
-import { loadActiveOrder, type ActiveOrder } from '@/lib/deliveryOrders';
+import { loadActiveOrder, loadOrder, type ActiveOrder } from '@/lib/deliveryOrders';
 import { errText } from '@/lib/places';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 
 // Customer: their delivery order that is waiting, accepted or under way, kept current while the
 // Delivery page is showing. The driver accepting, starting or delivering shows within a moment.
+// When the order stops being under way (the trip finished, or it was cancelled), `ended` holds it
+// as it ended, so an open order page keeps showing it instead of going blank.
 export function useActiveOrder(userId: string | undefined) {
   const [order, setOrder] = useState<ActiveOrder | null>(null);
+  const [ended, setEnded] = useState<ActiveOrder | null>(null);
+  const last = useRef<ActiveOrder | null>(null);
   const checkNow = useRef<() => void>(() => {});
 
   // Row-level security limits offers to the customer's own; the trip row is narrowed once known.
@@ -33,7 +37,15 @@ export function useActiveOrder(userId: string | undefined) {
         checking = true;
         try {
           const next = await loadActiveOrder(userId);
-          if (active) setOrder(next);
+          if (!active) return;
+          const was = last.current;
+          last.current = next;
+          setOrder(next);
+          if (next) setEnded(null);
+          else if (was) {
+            const final = await loadOrder(was.requestId).catch(() => null);
+            if (active) setEnded(final ?? { ...was, ended: 'closed' });
+          }
         } catch (e) {
           console.warn('Could not check your order', errText(e));
         } finally {
@@ -51,5 +63,5 @@ export function useActiveOrder(userId: string | undefined) {
     }, [userId]),
   );
 
-  return { order, refresh: () => checkNow.current() };
+  return { order, ended, clearEnded: () => setEnded(null), refresh: () => checkNow.current() };
 }

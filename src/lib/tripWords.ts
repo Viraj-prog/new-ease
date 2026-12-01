@@ -12,6 +12,8 @@ export function tripWords(kind: TripKind) {
     // "A passenger", "Your passenger" when the name is unknown.
     someone: delivery ? 'A customer' : 'A passenger',
     yours: delivery ? 'Your customer' : 'Your passenger',
+    // The same, inside a sentence: "Deliver to your customer".
+    them: delivery ? 'your customer' : 'your passenger',
     people: (n: number) => (delivery ? plural(n, 'order', 'orders') : plural(n, 'passenger', 'passengers')),
     stop: (type: PickupStop['type'], name: string) =>
       type === 'pickup'
@@ -45,6 +47,8 @@ export function finishWarning(progress: StopProgress[] | null, kind: TripKind = 
   if (kind === 'delivery') {
     // Orders are all picked up at the store when the trip starts; only deliveries are left.
     if (!progress) return 'Could not check which orders are delivered. Any not marked count as delivered.';
+    // No orders left on the trip: none were taken, or all were cancelled.
+    if (!progress.length) return 'There are no orders on this trip. The trip will move to History.';
     const left = progress.filter((p) => !p.droppedOffAt).length;
     if (!left) return 'Every order is delivered. The trip will move to History.';
     return `${left === 1 ? '1 order is' : `${left} orders are`} not marked delivered. Finishing counts them as delivered.`;
@@ -52,6 +56,8 @@ export function finishWarning(progress: StopProgress[] | null, kind: TripKind = 
   if (!progress) {
     return 'Could not check who is dropped off. Anyone not marked counts as completed.';
   }
+  // No passengers left on the trip: none booked, or all cancelled or marked as no-shows.
+  if (!progress.length) return 'No passengers are left on this trip. The trip will move to History.';
   const waiting = progress.filter((p) => !p.pickedUpAt).length;
   const inCar = progress.filter((p) => p.pickedUpAt && !p.droppedOffAt).length;
   const people = (n: number) => (n === 1 ? '1 passenger' : `${n} passengers`);
