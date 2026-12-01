@@ -6,6 +6,7 @@ const daysAgo = (d: number) => new Date(now - d * 24 * 60 * 60 * 1000).toISOStri
 const trip = (over: Partial<PreviousTrip>): PreviousTrip => ({
   key: Math.random().toString(),
   role: 'driver',
+  delivery: false,
   start: 'Southgate',
   end: 'West Edmonton Mall',
   departAt: daysAgo(1),

@@ -59,7 +59,9 @@ function TripRow({ trip, when, open, onToggle, onRedo, onFindAnother }: RowProps
   const price = finished && trip.price != null
     ? `${drove ? '+' : ''}${trip.estimated ? '~' : ''}$${trip.price.toFixed(2)}`
     : null;
-  const person = trip.otherName ? `${drove ? 'Rider' : 'Driver'}: ${trip.otherName}` : 'No passenger';
+  const person = trip.otherName
+    ? `${drove ? (trip.delivery ? 'Customer' : 'Rider') : 'Driver'}: ${trip.otherName}`
+    : trip.delivery ? 'No orders' : 'No passenger';
   // Why it was cancelled, when there is more to say than that.
   const reason = trip.statusLabel === 'Cancelled by driver' || trip.statusLabel === 'No show'
     ? trip.statusLabel : null;
@@ -67,7 +69,7 @@ function TripRow({ trip, when, open, onToggle, onRedo, onFindAnother }: RowProps
   const spoken = [
     `${finished ? 'Finished' : 'Cancelled'} trip to ${trip.end}`,
     when,
-    drove ? 'You drove' : 'You rode',
+    drove ? 'You drove' : trip.delivery ? 'Your order' : 'You rode',
     price,
     open && `From ${trip.start}`,
     open && person,
@@ -98,7 +100,9 @@ function TripRow({ trip, when, open, onToggle, onRedo, onFindAnother }: RowProps
           <Text style={styles.destination} numberOfLines={1}>{trip.end}</Text>
           <View style={styles.meta}>
             <View style={styles.role}>
-              <Icon name={drove ? 'steering-wheel' : 'rider'} size={15} color={colors.text} />
+              {!drove && trip.delivery
+                ? <Ionicons name='bag-handle-outline' size={15} color={colors.text} />
+                : <Icon name={drove ? 'steering-wheel' : 'rider'} size={15} color={colors.text} />}
             </View>
             <Text style={styles.when}>{when}</Text>
             <View style={styles.spacer} />
@@ -106,16 +110,19 @@ function TripRow({ trip, when, open, onToggle, onRedo, onFindAnother }: RowProps
           </View>
         </View>
         <View style={styles.controls}>
-          <PressButton
-            ripple={false}
-            style={styles.redo}
-            onPress={onRedo}
-            hitSlop={4}
-            accessibilityRole='button'
-            accessibilityLabel={`Redo trip to ${trip.end}`}
-          >
-            <Ionicons name='refresh' size={22} color={colors.onTint} />
-          </PressButton>
+          {/* Deliveries are ordered and posted from the Delivery page, so they have no Redo. */}
+          {!trip.delivery && (
+            <PressButton
+              ripple={false}
+              style={styles.redo}
+              onPress={onRedo}
+              hitSlop={4}
+              accessibilityRole='button'
+              accessibilityLabel={`Redo trip to ${trip.end}`}
+            >
+              <Ionicons name='refresh' size={22} color={colors.onTint} />
+            </PressButton>
+          )}
           <View style={styles.arrow}>
             <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={colors.textSecondary} />
           </View>

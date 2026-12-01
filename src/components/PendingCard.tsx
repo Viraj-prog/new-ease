@@ -25,7 +25,8 @@ export type PendingAction = {
 };
 
 type Props = {
-  role: 'driver' | 'rider';
+  // 'customer' is a delivery order.
+  role: 'driver' | 'rider' | 'customer';
   status: PendingStatus;
   title: string;
   // Where it starts, when that is known.
@@ -63,9 +64,11 @@ export default function PendingCard(p: Props) {
             <View
               style={styles.role}
               accessible
-              accessibilityLabel={p.role === 'driver' ? 'You drive' : 'You ride'}
+              accessibilityLabel={p.role === 'driver' ? 'You drive' : p.role === 'customer' ? 'Your order' : 'You ride'}
             >
-              <Icon name={p.role === 'driver' ? 'steering-wheel' : 'rider'} size={15} color={colors.text} />
+              {p.role === 'customer'
+                ? <Ionicons name='bag-handle-outline' size={15} color={colors.text} />
+                : <Icon name={p.role === 'driver' ? 'steering-wheel' : 'rider'} size={15} color={colors.text} />}
             </View>
             {!!p.when && <Text style={styles.when}>{p.when}</Text>}
           </View>

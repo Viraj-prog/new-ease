@@ -6,6 +6,7 @@ import type { PreviousTrip } from '@/lib/previousTrips';
 export type WalletEntry = {
   key: string;
   role: 'driver' | 'rider';
+  delivery: boolean;
   destination: string;
   otherName: string | null;
   departAt: string | null;
@@ -31,6 +32,7 @@ export function walletSummary(trips: readonly PreviousTrip[], now = Date.now()):
     .map((t) => ({
       key: t.key,
       role: t.role,
+      delivery: t.delivery,
       destination: t.destination,
       otherName: t.otherName,
       departAt: t.departAt,

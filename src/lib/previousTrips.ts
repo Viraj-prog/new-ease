@@ -8,6 +8,8 @@ export type PreviousTrip = {
   key: string;
   // 'driver' = the user drove; 'rider' = the user was the passenger.
   role: 'driver' | 'rider';
+  // A delivery trip the user drove, or a delivery order they placed.
+  delivery: boolean;
   start: string;
   end: string;
   departAt: string | null;
@@ -73,7 +75,7 @@ async function loadAsRider(userId: string, history: boolean): Promise<PreviousTr
     .from('ride_offers')
     .select(
       `id, status, fare, cancelledByDriver, noShowAt, ride_requests!inner(*),
-       rides!inner ( rideId, driverStartLocation, driverEndLocation, departAt, pricePerKm, status,
+       rides!inner ( rideId, kind, driverStartLocation, driverEndLocation, departAt, pricePerKm, status,
                drivers ( users ( firstName, lastName ) ) )`,
     )
     .eq('ride_requests.passengerId', userId);
@@ -90,6 +92,7 @@ async function loadAsRider(userId: string, history: boolean): Promise<PreviousTr
     noShowAt: string | null;
     ride_requests: RequestRow;
     rides: {
+      kind: string | null;
       driverStartLocation: string;
       driverEndLocation: string;
       departAt: string | null;
@@ -112,8 +115,10 @@ async function loadAsRider(userId: string, history: boolean): Promise<PreviousTr
   return rows.map((r) => ({
     key: `rider-${r.id}`,
     role: 'rider' as const,
+    delivery: r.rides.kind === 'delivery',
     start: r.rides.driverStartLocation,
-    end: r.rides.driverEndLocation,
+    // A customer's order is named for the store, not the driver's own destination.
+    end: r.rides.kind === 'delivery' ? 'Ease Market order' : r.rides.driverEndLocation,
     departAt: r.rides.departAt,
     destination: r.ride_requests.dropoffText?.trim() || r.rides.driverEndLocation,
     destinationPoint: { lat: r.ride_requests.dropoffLat, lng: r.ride_requests.dropoffLng },
@@ -134,7 +139,7 @@ async function loadAsRider(userId: string, history: boolean): Promise<PreviousTr
 async function loadAsDriver(userId: string, history: boolean): Promise<PreviousTrip[]> {
   const query = supabase
     .from('rides')
-    .select('rideId, driverStartLocation, driverEndLocation, departAt, endLat, endLng, pricePerKm, status')
+    .select('rideId, kind, driverStartLocation, driverEndLocation, departAt, endLat, endLng, pricePerKm, status')
     .eq('driverId', userId)
     .order('departAt', { ascending: false, nullsFirst: false });
   // History holds only rides that have ended; scheduled and in-progress ones are under Pending.
@@ -172,6 +177,7 @@ async function loadAsDriver(userId: string, history: boolean): Promise<PreviousT
       return {
         key: offer ? `driver-${offer.id}` : `driver-ride-${ride.rideId}`,
         role: 'driver' as const,
+        delivery: ride.kind === 'delivery',
         start: ride.driverStartLocation,
         end: ride.driverEndLocation,
         departAt: ride.departAt,

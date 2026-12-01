@@ -105,6 +105,7 @@ export default function RidesScreen() {
   // A ride the user is driving.
   function drivingCard(r: PostedRide) {
     const names = r.passengers.map((p) => p.name).join(', ');
+    const delivery = r.kind === 'delivery';
     return (
       <PendingCard
         key={r.rideId}
@@ -112,10 +113,15 @@ export default function RidesScreen() {
         status={r.status === 'in_progress' ? 'in_progress' : r.passengers.length ? 'booked' : 'scheduled'}
         title={r.end}
         from={r.start}
-        note={names ? `With ${names}` : null}
+        note={delivery ? `Delivery trip${names ? ` · Orders for ${names}` : ''}` : names ? `With ${names}` : null}
         when={whenText(r.departAt)}
         actions={[
-          {
+          // A delivery trip and its orders are run from the delivery driving screen.
+          delivery ? {
+            label: 'Open trip',
+            kind: 'main',
+            onPress: () => router.navigate('/deliver'),
+          } : {
             label: 'View requests',
             kind: 'main',
             onPress: () => router.push({ pathname: '/ride-requests', params: { rideId: r.rideId } }),
@@ -127,9 +133,11 @@ export default function RidesScreen() {
               title: 'Cancel this trip?',
               yes: 'Cancel trip',
               no: 'Keep trip',
-              message: r.passengers.length
-                ? 'Accepted passengers will return to searching. This trip will move to History.'
-                : 'This trip will move to History and any pending offers will close.',
+              message: !r.passengers.length
+                ? 'This trip will move to History and any pending offers will close.'
+                : delivery
+                  ? 'Orders on this trip will be cancelled and those customers refunded. This trip will move to History.'
+                  : 'Accepted passengers will return to searching. This trip will move to History.',
               run: () => cancelPosted(r.rideId),
             }),
           }] : []),
@@ -148,9 +156,26 @@ export default function RidesScreen() {
     );
   }
 
+  // A delivery order the user has placed. It is followed and cancelled on the Delivery page.
+  function orderCard(order: BookedRide) {
+    const accepted = order.status === 'accepted';
+    return (
+      <PendingCard
+        key={`${order.requestId}-${order.rideId}`}
+        role='customer'
+        status={!accepted ? 'waiting' : order.rideStatus === 'in_progress' ? 'in_progress' : 'booked'}
+        title='Ease Market order'
+        note={accepted ? `Delivered by ${order.driver.name}` : `Waiting on ${order.driver.name}`}
+        when={whenText(order.departAt)}
+        actions={[{ label: 'View order', kind: 'main', onPress: () => router.navigate('/delivery') }]}
+      />
+    );
+  }
+
   // A ride the user has booked, or asked for.
   function ridingCard(ride: BookedRide) {
     const accepted = ride.status === 'accepted';
+    if (ride.kind === 'delivery') return orderCard(ride);
     return (
       <PendingCard
         key={`${ride.requestId}-${ride.rideId}`}
