@@ -46,8 +46,10 @@ native code need a new APK.
 JavaScript-only changes (screens, wording, logic):
 
 ```bash
-eas update --channel preview --environment preview --message "What changed"
+eas update --channel preview --environment preview --platform android --message "What changed"
 ```
+
+`--platform android` is needed: the app is Android only, and a web bundle cannot load Stripe.
 
 Each phone downloads the update the next time the app opens and uses it from the launch after
 that (close the app fully and reopen it).

@@ -14,7 +14,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-// One Wallet for riders and drivers: what they earned driving and spent riding, from the fares of
+// One Wallet for riders and drivers: what they earned (rides and deliveries) and spent, from the fares of
 // completed trips. Riders are charged through Stripe (test mode); drivers are not paid out yet.
 export default function WalletScreen() {
   const { colors } = useTheme();
@@ -59,12 +59,12 @@ export default function WalletScreen() {
           <>
             <View style={styles.totals}>
               <View style={styles.total}>
-                <Text style={styles.totalLabel}>Earned driving</Text>
+                <Text style={styles.totalLabel}>Earned</Text>
                 <Text style={[styles.totalValue, { color: colors.success }]}>{formatMoney(summary.earned)}</Text>
                 <Text style={styles.totalWeek}>{formatMoney(summary.earnedThisWeek)} this week</Text>
               </View>
               <View style={styles.total}>
-                <Text style={styles.totalLabel}>Spent riding</Text>
+                <Text style={styles.totalLabel}>Spent</Text>
                 <Text style={styles.totalValue}>{formatMoney(summary.spent)}</Text>
                 <Text style={styles.totalWeek}>{formatMoney(summary.spentThisWeek)} this week</Text>
               </View>

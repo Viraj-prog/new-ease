@@ -661,11 +661,24 @@ export async function saveRequest(args: {
   return data.id;
 }
 
-// Passenger: scheduled rides on the same local day, closest departure first.
+// How far after the rider's time a ride may leave and still match: a 3:00 PM search finds rides
+// leaving from 3:00 to 3:30 PM.
+export const MATCH_WINDOW_MS = 30 * 60 * 1000;
+
+// The departures a search for `when` matches, as stored times: from the rider's time (or, for a
+// search whose time has passed, the oldest ride that has not expired) to 30 minutes after it.
+export function matchWindow(when: Date, cutoff: string) {
+  return {
+    from: laterOf(when.toISOString(), cutoff),
+    to: new Date(when.getTime() + MATCH_WINDOW_MS).toISOString(),
+  };
+}
+
+// Passenger: scheduled rides leaving within 30 minutes after the rider's time, soonest first.
 export async function searchRides(
   from: Pt, to: Pt, when: Date, userId: string, directKm: number | null,
 ): Promise<Result[]> {
-  const { from: a, to: b } = dayRange(when);
+  const { from: a, to: b } = matchWindow(when, searchCutoff());
   const requestedTime = when.getTime();
   const { data, error } = await supabase
     .from('rides')
@@ -675,8 +688,7 @@ export async function searchRides(
     )
     .neq('driverId', userId)
     .eq('kind', 'ride')
-    // Rides that left a while ago are no longer offered.
-    .gte('departAt', laterOf(a, searchCutoff()))
+    .gte('departAt', a)
     .lte('departAt', b)
     .eq('status', 'scheduled');
   if (error) throw error;

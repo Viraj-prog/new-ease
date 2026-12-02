@@ -35,7 +35,7 @@ npx expo lint               # lint
 npx tsc --noEmit            # typecheck
 npm test                    # unit tests (jest-expo; tests live in src/**/__tests__)
 npx expo-doctor             # diagnose dependency and config issues
-eas update --channel preview --environment preview --message "..."  # ship JS changes to installed APKs
+eas update --channel preview --environment preview --platform android --message "..."  # ship JS changes to installed APKs
 ```
 
 Run lint, typecheck and the unit tests before declaring any task done, and fix what they report.
@@ -146,7 +146,8 @@ by itself.
 - A driver posts a ride with a route, time, maximum divergence (default 2 km) and price per km.
   Rides of one driver may not overlap in time.
 - A rider searches; the app saves an open search (one per rider per day) and lists other drivers'
-  rides on the same day that pass within the divergence, closest departure first. The fare is the
+  rides leaving from the rider's time to 30 minutes after it (`MATCH_WINDOW_MS`, `matchWindow` in
+  `lib/rides.ts`) that pass within the divergence, soonest first. The fare is the
   ride's price per km times the rider's own direct road distance.
 - A rider can send requests to several drivers. The first to accept wins. Drivers can only accept
   riders who sent them a request (the database refuses any booking without a held fare).

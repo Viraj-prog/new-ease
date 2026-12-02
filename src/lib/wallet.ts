@@ -1,6 +1,6 @@
 import type { PreviousTrip } from '@/lib/previousTrips';
 
-// The Wallet: what the user has earned driving and spent riding, from the fares of completed
+// The Wallet: what the user has earned and spent on rides and deliveries, from the fares of completed
 // trips. Nothing is charged yet; payments are a later phase.
 
 export type WalletEntry = {
