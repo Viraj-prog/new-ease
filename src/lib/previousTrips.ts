@@ -22,9 +22,18 @@ export type PreviousTrip = {
   price: number | null;
   // True when the fare is calculated from the ride's rate instead of a saved price.
   estimated: boolean;
+  // The fare was charged to the rider's card: a finished trip, or a no-show or a cancellation
+  // after the start, which are charged too.
+  charged?: boolean;
   statusLabel?: string;
   reopenedRequestId?: string;
 };
+
+// How the user took part in a past trip: drove a ride, delivered orders, rode, or ordered.
+export function roleLabel(trip: Pick<PreviousTrip, 'role' | 'delivery'>) {
+  if (trip.role === 'driver') return trip.delivery ? 'You delivered' : 'You drove';
+  return trip.delivery ? 'You ordered' : 'You rode';
+}
 
 const rad = (d: number) => (d * Math.PI) / 180;
 
@@ -74,7 +83,7 @@ async function loadAsRider(userId: string, history: boolean): Promise<PreviousTr
   const query = supabase
     .from('ride_offers')
     .select(
-      `id, status, fare, cancelledByDriver, noShowAt, ride_requests!inner(*),
+      `id, status, fare, cancelledByDriver, noShowAt, "paymentStatus", ride_requests!inner(*),
        rides!inner ( rideId, kind, driverStartLocation, driverEndLocation, departAt, pricePerKm, status,
                drivers ( users ( firstName, lastName ) ) )`,
     )
@@ -90,6 +99,7 @@ async function loadAsRider(userId: string, history: boolean): Promise<PreviousTr
     fare: number | null;
     cancelledByDriver: boolean;
     noShowAt: string | null;
+    paymentStatus?: string | null;
     ride_requests: RequestRow;
     rides: {
       kind: string | null;
@@ -133,6 +143,7 @@ async function loadAsRider(userId: string, history: boolean): Promise<PreviousTr
       ...r.ride_requests,
       price: r.fare ?? (r.status === 'accepted' ? r.ride_requests.price : null),
     }, r.rides.pricePerKm),
+    charged: r.paymentStatus === 'paid',
   }));
 }
 

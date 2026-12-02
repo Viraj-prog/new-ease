@@ -1,6 +1,6 @@
 import Icon from '@/components/Icon';
 import PressButton from '@/components/PressButton';
-import type { PreviousTrip } from '@/lib/previousTrips';
+import { roleLabel, type PreviousTrip } from '@/lib/previousTrips';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
@@ -55,13 +55,13 @@ function TripRow({ trip, when, open, onToggle, onRedo, onFindAnother }: RowProps
   const styles = makeStyles(colors);
   const finished = trip.statusLabel === 'Completed';
   const drove = trip.role === 'driver';
-  // A cancelled ride moved no money, so it shows no price.
-  const price = finished && trip.price != null
+  // A cancelled trip shows a price only when the rider was still charged (a no-show, or a
+  // cancellation after the start).
+  const price = (finished || trip.charged) && trip.price != null
     ? `${drove ? '+' : ''}${trip.estimated ? '~' : ''}$${trip.price.toFixed(2)}`
     : null;
-  const person = trip.otherName
-    ? `${drove ? (trip.delivery ? 'Customer' : 'Rider') : 'Driver'}: ${trip.otherName}`
-    : trip.delivery ? 'No orders' : 'No passenger';
+  // How the user took part.
+  const role = roleLabel(trip);
   // Why it was cancelled, when there is more to say than that.
   const reason = trip.statusLabel === 'Cancelled by driver' || trip.statusLabel === 'No show'
     ? trip.statusLabel : null;
@@ -69,10 +69,9 @@ function TripRow({ trip, when, open, onToggle, onRedo, onFindAnother }: RowProps
   const spoken = [
     `${finished ? 'Finished' : 'Cancelled'} trip to ${trip.end}`,
     when,
-    drove ? 'You drove' : trip.delivery ? 'Your order' : 'You rode',
+    role,
     price,
     open && `From ${trip.start}`,
-    open && person,
     open && reason,
   ].filter(Boolean).join(', ');
 
@@ -100,8 +99,8 @@ function TripRow({ trip, when, open, onToggle, onRedo, onFindAnother }: RowProps
           <Text style={styles.destination} numberOfLines={1}>{trip.end}</Text>
           <View style={styles.meta}>
             <View style={styles.role}>
-              {!drove && trip.delivery
-                ? <Ionicons name='bag-handle-outline' size={15} color={colors.text} />
+              {trip.delivery
+                ? <Ionicons name={drove ? 'cube-outline' : 'bag-handle-outline'} size={15} color={colors.text} />
                 : <Icon name={drove ? 'steering-wheel' : 'rider'} size={15} color={colors.text} />}
             </View>
             <Text style={styles.when}>{when}</Text>
@@ -143,7 +142,7 @@ function TripRow({ trip, when, open, onToggle, onRedo, onFindAnother }: RowProps
             </View>
             <Text style={styles.stopText}>{trip.end}</Text>
           </View>
-          <Text style={styles.person}>{person}</Text>
+          <Text style={styles.person}>{role}</Text>
           {reason && <Text style={styles.person}>{reason}</Text>}
           {onFindAnother && (
             <PressButton ripple={false} style={styles.findAnother} onPress={onFindAnother}>
