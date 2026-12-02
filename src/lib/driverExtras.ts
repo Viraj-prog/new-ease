@@ -44,9 +44,11 @@ export function driverExtras(r: Result): DriverExtras {
 
 export const formatDriverFare = (fare: Result['fare']) => fare === null ? 'Fare unavailable' : `$${fare.toFixed(2)}`;
 
-export function formatExtraDistance(extraKm: number) {
-  const absolute = Math.abs(extraKm).toFixed(1);
-  return extraKm < 0 && absolute !== '0.0' ? `${absolute} km shorter` : `${absolute} extra km`;
+// How much a passenger adds to the driver's route: the one distance a request card shows.
+export function formatAddedDistance(extraKm: number) {
+  const km = Math.abs(extraKm).toFixed(1);
+  if (km === '0.0') return 'No extra driving';
+  return extraKm < 0 ? `Route ${km} km shorter` : `Adds ${km} km`;
 }
 
 export const formatDriverDeparture = (departAt: Result['departAt']) =>

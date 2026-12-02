@@ -10,21 +10,27 @@ export function useRoleSwitch() {
   const [switching, setSwitching] = useState(false);
   const notify = useNotify();
 
+  // Make the user a driver if they are not one yet. Leaves the Driving | Riding choice alone, so
+  // the delivery driving screen can use it without changing Home. False if it failed.
+  async function ensureDriver() {
+    if (isDriver) return true;
+    setSwitching(true);
+    const { error } = await supabase.rpc('become_driver');
+    if (error) {
+      setSwitching(false);
+      notify({ kind: 'alert', title: 'Could not switch to driving', subtitle: error.message });
+      return false;
+    }
+    await refreshProfile();
+    setSwitching(false);
+    return true;
+  }
+
   async function choose(driver: boolean) {
     if (switching || driver === driverMode) return;
-    if (driver && !isDriver) {
-      setSwitching(true);
-      const { error } = await supabase.rpc('become_driver');
-      if (error) {
-        setSwitching(false);
-        notify({ kind: 'alert', title: 'Could not switch to driving', subtitle: error.message });
-        return;
-      }
-      await refreshProfile();
-      setSwitching(false);
-    }
+    if (driver && !(await ensureDriver())) return;
     setDriverMode(driver);
   }
 
-  return { driverMode, switching, choose };
+  return { driverMode, isDriver, switching, choose, ensureDriver };
 }

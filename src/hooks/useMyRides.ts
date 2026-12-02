@@ -1,21 +1,24 @@
 import { errText } from '@/lib/places';
-import { loadPreviousTrips, loadRideHistory, type PreviousTrip } from '@/lib/previousTrips';
+import { loadRideHistory, type PreviousTrip } from '@/lib/previousTrips';
 import {
   cancelBooking,
   cancelPostedRide,
   loadBookedRides,
+  loadOpenSearches,
   loadPostedRides,
   type BookedRide,
+  type OpenSearch,
   type PostedRide,
 } from '@/lib/rides';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { BACKUP_CHECK_MS, useLiveRefresh } from '@/hooks/useLiveRefresh';
+import { useFocusEffect, useIsFocused } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 
 // The Rides tab: trips the user posted as a driver, and rides they booked as a passenger.
-export function useMyRides(userId: string | undefined, watchBookings: boolean) {
+export function useMyRides(userId: string | undefined, watchPending: boolean) {
   const [posted, setPosted] = useState<PostedRide[]>([]);
   const [booked, setBooked] = useState<BookedRide[]>([]);
-  const [trips, setTrips] = useState<PreviousTrip[]>([]);
+  const [searches, setSearches] = useState<OpenSearch[]>([]);
   const [history, setHistory] = useState<PreviousTrip[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -23,15 +26,15 @@ export function useMyRides(userId: string | undefined, watchBookings: boolean) {
   const reload = useCallback(async () => {
     if (!userId) return;
     try {
-      const [p, b, previousCards, historyCards] = await Promise.all([
+      const [p, b, s, historyCards] = await Promise.all([
         loadPostedRides(userId),
         loadBookedRides(userId),
-        loadPreviousTrips(userId),
+        loadOpenSearches(userId),
         loadRideHistory(userId),
       ]);
       setPosted(p);
       setBooked(b);
-      setTrips(previousCards);
+      setSearches(s);
       setHistory(historyCards);
       setError('');
     } catch (e) {
@@ -42,30 +45,49 @@ export function useMyRides(userId: string | undefined, watchBookings: boolean) {
     }
   }, [userId]);
 
-  // Keep the rider's pending bookings current while a driver starts or finishes.
+  // Keep Pending current while it is showing: at once on a live change, and on a slower timer as a
+  // backup. Row-level security limits offers and requests to the user's own.
+  const focused = useIsFocused();
+  const checkNow = useRef<() => void>(() => {});
+  useLiveRefresh(
+    focused && watchPending && userId ? `pending-${userId}` : null,
+    [{ table: 'ride_offers' }, { table: 'ride_requests', filter: `passengerId=eq.${userId}` }, { table: 'rides' }],
+    () => checkNow.current(),
+  );
   useFocusEffect(
     useCallback(() => {
       void reload();
-      if (!watchBookings || !userId) return;
+      if (!watchPending || !userId) return;
       let active = true;
       let checking = false;
-      const timer = setInterval(async () => {
+      const check = async () => {
         if (checking) return;
         checking = true;
         try {
-          const rows = await loadBookedRides(userId);
-          if (active) setBooked(rows);
+          const [mine, rows, open] = await Promise.all([
+            loadPostedRides(userId),
+            loadBookedRides(userId),
+            loadOpenSearches(userId),
+          ]);
+          if (active) {
+            setPosted(mine);
+            setBooked(rows);
+            setSearches(open);
+          }
         } catch (e) {
           console.warn('Could not refresh bookings', errText(e));
         } finally {
           checking = false;
         }
-      }, 10000);
+      };
+      checkNow.current = () => void check();
+      const timer = setInterval(check, BACKUP_CHECK_MS);
       return () => {
+        checkNow.current = () => {};
         active = false;
         clearInterval(timer);
       };
-    }, [reload, userId, watchBookings]),
+    }, [reload, userId, watchPending]),
   );
 
   // Both return an error message on failure, or null on success.
@@ -91,5 +113,5 @@ export function useMyRides(userId: string | undefined, watchBookings: boolean) {
     }
   }
 
-  return { posted, booked, trips, history, loading, error, reload, cancelPosted, cancelBooked };
+  return { posted, booked, searches, history, loading, error, reload, cancelPosted, cancelBooked };
 }

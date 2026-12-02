@@ -1,16 +1,17 @@
+import ConfirmDialog from '@/components/ConfirmDialog';
 import PressButton from '@/components/PressButton';
 import { useAuth } from '@/lib/auth';
 import { buildGoogleMapsLegs } from '@/lib/googleMapsRoute';
 import { useNotify } from '@/lib/notify';
 import { errText } from '@/lib/places';
-import { finishTrip, loadDriverTrip, startTrip, type RideStatus } from '@/lib/rides';
-import { secureStorage } from '@/lib/secureStorage';
+import { finishTrip, loadDriverTrip, startTrip, type RideStatus, type TripKind } from '@/lib/rides';
+import { finishWarning } from '@/lib/tripWords';
+import { bookedStops, loadStopProgress } from '@/lib/stopProgress';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import * as Linking from 'expo-linking';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 type Props = {
   rideId: string;
@@ -21,26 +22,92 @@ type Props = {
   departAt?: Date | string | null;
   // Taller buttons, to match the ones beside them in the Home trip sheet.
   large?: boolean;
+  // Under way, show only a quiet Resume: the Home sheet puts Finish trip elsewhere.
+  resumeOnly?: boolean;
   onChanged: (status: 'in_progress' | 'completed') => void;
 };
 
-async function loadDirections(rideId: string, driverId: string, storageKey: string) {
+// Directions through the stops still to do. Google Maps takes a few stops at a time, so this is
+// the next stretch; marking stops done moves it along.
+async function loadDirections(rideId: string, driverId: string, resuming: boolean) {
   const trip = await loadDriverTrip(rideId, driverId);
   if (trip?.status !== 'in_progress') throw new Error('This trip is no longer in progress.');
-  const legs = buildGoogleMapsLegs(trip.start, trip.destination, trip.plan?.stops ?? []);
-  const savedIndex = Number(await secureStorage.getItem(storageKey));
-  const index = Number.isInteger(savedIndex) && savedIndex >= 0 && savedIndex < legs.length ? savedIndex : 0;
-  return { legs, index };
+  const remaining = bookedStops(trip.plan?.stops ?? [], await loadStopProgress(rideId))
+    .filter((s) => !s.done)
+    .map((s) => s.stop);
+  return buildGoogleMapsLegs(trip.start, trip.destination, remaining, resuming)[0];
 }
 
-export default function TripLifecycleActions({ rideId, status, disabled, departAt, large, onChanged }: Props) {
+// Finishing a trip under way: asks first, saying who is not marked as dropped off, then finishes
+// it. Returns the function that asks and the dialog to render. `disabled` covers anything that
+// must settle first, such as a stop being marked.
+export function useFinishTrip(
+  rideId: string,
+  status: RideStatus,
+  disabled: boolean | undefined,
+  onFinished: () => void,
+  kind: TripKind = 'ride',
+): { finishing: boolean; askFinish: () => void; finishDialog: ReactNode } {
+  const { session } = useAuth();
+  const userId = session?.user.id;
+  const notify = useNotify();
+  const [finishing, setFinishing] = useState(false);
+  // The question on screen, once the marks are read.
+  const [warning, setWarning] = useState<string | null>(null);
+  // Reading the marks: a second tap meanwhile does nothing.
+  const checking = useRef(false);
+
+  async function finish() {
+    if (!userId || status !== 'in_progress' || finishing) return;
+    setFinishing(true);
+    try {
+      await finishTrip(rideId);
+      setWarning(null);
+      onFinished();
+      notify({ kind: 'success', title: 'Trip finished' });
+    } catch (error) {
+      setWarning(null);
+      notify({ kind: 'alert', title: 'Could not finish trip', subtitle: errText(error) });
+    } finally {
+      setFinishing(false);
+    }
+  }
+
+  async function askFinish() {
+    if (finishing || disabled || checking.current || status !== 'in_progress') return;
+    checking.current = true;
+    try {
+      setWarning(finishWarning(await loadStopProgress(rideId).catch(() => null), kind));
+    } finally {
+      checking.current = false;
+    }
+  }
+
+  const finishDialog = (
+    <ConfirmDialog
+      visible={warning !== null}
+      title='Finish this trip?'
+      message={warning ?? ''}
+      yesLabel='Finish trip'
+      noLabel='Keep driving'
+      tone='success'
+      // Stays open while finishing, so Yes cannot be sent twice and a failure keeps its context.
+      busy={finishing}
+      onYes={() => void finish()}
+      onNo={() => setWarning(null)}
+    />
+  );
+
+  return { finishing, askFinish: () => void askFinish(), finishDialog };
+}
+
+export default function TripLifecycleActions({ rideId, status, disabled, departAt, large, resumeOnly, onChanged }: Props) {
   const { session } = useAuth();
   const userId = session?.user.id;
   const { colors } = useTheme();
   const notify = useNotify();
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<{ index: number; count: number } | null>(null);
-  const storageKey = `tripNavigation.${userId}.${rideId}`;
+  const { finishing, askFinish, finishDialog } = useFinishTrip(rideId, status, disabled, () => onChanged('completed'));
   // The clock, so Start trip unlocks by itself when the time comes.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -52,18 +119,7 @@ export default function TripLifecycleActions({ rideId, status, disabled, departA
   // To the minute: a 3:00 ride can be started from 3:00 on.
   const early = !!startsAt && now < Math.floor(startsAt.getTime() / 60000) * 60000;
 
-  useFocusEffect(useCallback(() => {
-    if (!userId || status !== 'in_progress') return;
-    let active = true;
-    loadDirections(rideId, userId, storageKey).then(({ index, legs }) => {
-      if (active) setProgress({ index, count: legs.length });
-    }).catch(() => {
-      // Resume can retry and surface the error when the driver asks for directions.
-    });
-    return () => { active = false; };
-  }, [rideId, status, storageKey, userId]));
-
-  async function openDirections(action: 'start' | 'resume' | 'next') {
+  async function openDirections(action: 'start' | 'resume') {
     if (!userId || busy || disabled) return;
     setBusy(true);
     let started = status === 'in_progress';
@@ -73,12 +129,7 @@ export default function TripLifecycleActions({ rideId, status, disabled, departA
         started = true;
         onChanged('in_progress');
       }
-      const { legs, index: saved } = await loadDirections(rideId, userId, storageKey);
-      const index = action === 'next' ? Math.min(saved + 1, legs.length - 1) : saved;
-      // Save before handing off to Maps, which can immediately background this app.
-      await secureStorage.setItem(storageKey, String(index));
-      setProgress({ index, count: legs.length });
-      await Linking.openURL(legs[index]);
+      await Linking.openURL(await loadDirections(rideId, userId, action === 'resume'));
     } catch (error) {
       notify({
         kind: 'alert',
@@ -90,36 +141,7 @@ export default function TripLifecycleActions({ rideId, status, disabled, departA
     }
   }
 
-  async function finish() {
-    if (!userId || status !== 'in_progress' || busy || disabled) return;
-    setBusy(true);
-    try {
-      await finishTrip(rideId);
-      onChanged('completed');
-      await secureStorage.removeItem(storageKey).catch(() => {});
-      notify({ kind: 'success', title: 'Trip finished' });
-    } catch (error) {
-      notify({ kind: 'alert', title: 'Could not finish trip', subtitle: errText(error) });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function confirmFinish() {
-    Alert.alert('Finish this trip?', 'The ride will move to Previous Trips and History.', [
-      { text: 'Keep driving', style: 'cancel' },
-      { text: 'Finish trip', onPress: () => void finish() },
-    ]);
-  }
-
-  function confirmNextLeg() {
-    Alert.alert('Open the next leg?', 'Continue after you reach the end of the current leg.', [
-      { text: 'Keep current leg', style: 'cancel' },
-      { text: 'Next leg', onPress: () => void openDirections('next') },
-    ]);
-  }
-
-  const unavailable = busy || disabled || !userId;
+  const unavailable = busy || finishing || disabled || !userId;
   const button = [styles.button, large && styles.largeButton];
   if (status === 'scheduled') {
     return (
@@ -148,13 +170,22 @@ export default function TripLifecycleActions({ rideId, status, disabled, departA
   }
   if (status !== 'in_progress') return null;
 
+  // Resume reopens directions; the stop buttons stay the main action on the sheet.
+  if (resumeOnly) {
+    return (
+      <PressButton
+        ghost
+        disabled={unavailable}
+        style={[button, styles.outline, { borderColor: colors.handle }]}
+        onPress={() => void openDirections('resume')}
+      >
+        <Text style={[styles.label, { color: colors.text }]}>{busy ? 'Opening…' : 'Resume'}</Text>
+      </PressButton>
+    );
+  }
+
   return (
     <View style={styles.actions}>
-      {progress && progress.count > 1 && (
-        <Text style={[styles.progress, { color: colors.textSecondary }]}>
-          Leg {progress.index + 1} of {progress.count}
-        </Text>
-      )}
       <View style={styles.row}>
         <PressButton
           disabled={unavailable}
@@ -166,16 +197,12 @@ export default function TripLifecycleActions({ rideId, status, disabled, departA
         <PressButton
           disabled={unavailable}
           style={[button, { backgroundColor: colors.success }]}
-          onPress={confirmFinish}
+          onPress={askFinish}
         >
           <Text style={[styles.label, { color: colors.onSuccess }]}>Finish trip</Text>
         </PressButton>
       </View>
-      {progress && progress.index + 1 < progress.count && (
-        <PressButton ghost disabled={unavailable} style={button} onPress={confirmNextLeg}>
-          <Text style={[styles.label, { color: colors.brand }]}>Next leg</Text>
-        </PressButton>
-      )}
+      {finishDialog}
     </View>
   );
 }
@@ -183,9 +210,9 @@ export default function TripLifecycleActions({ rideId, status, disabled, departA
 const styles = StyleSheet.create({
   actions: { flexGrow: 1, gap: 8 },
   row: { flexDirection: 'row', gap: 8 },
-  button: { flexGrow: 1, borderRadius: 14, minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  button: { flexGrow: 1, borderRadius: 22, minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
   largeButton: { minHeight: 54, borderRadius: 18 },
+  outline: { borderWidth: 1 },
   label: { fontFamily: fonts.semibold, fontSize: 15 },
-  progress: { fontFamily: fonts.medium, fontSize: 13 },
   hint: { fontFamily: fonts.regular, fontSize: 12, textAlign: 'center' },
 });

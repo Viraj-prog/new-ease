@@ -81,7 +81,7 @@ export function getDrivingTimeMatrix(points: readonly Pt[]): Promise<TableResult
   if (points.length < 2 || points.some(({ lat, lng }) =>
     !Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180,
   )) {
-    return Promise.resolve({ kind: 'error', message: 'The ride needs at least two valid stop coordinates.' });
+    return Promise.resolve({ kind: 'error', message: 'The trip needs at least two valid stop coordinates.' });
   }
 
   const key = points.map(({ lat, lng }) => `${lng},${lat}`).join(';');

@@ -24,13 +24,25 @@ export type MapMarker = {
 
 type Props = {
   route?: Pt[];
-  altRoute?: Pt[];
+  // A proposed route, such as the trip with a requested passenger added, split into the stretches
+  // that follow the current route (drawn solid) and those that leave it (drawn dashed). The current
+  // route fades underneath, so any part the new route skips shows as faded.
+  detour?: { shared: Pt[][]; added: Pt[][] };
   markers?: MapMarker[];
   plannedStops?: readonly PickupStop[];
   // How much of the map is covered by the bottom sheet / menu button, so a drawn
   // route is fitted into the part that is still visible.
   padding?: { top: number; right: number; bottom: number; left: number };
 };
+
+const toLines = (lines: Pt[][]) => ({
+  type: 'Feature' as const,
+  properties: {},
+  geometry: {
+    type: 'MultiLineString' as const,
+    coordinates: lines.map((pts) => pts.map((p) => [p.lng, p.lat])),
+  },
+});
 
 const toLine = (pts: Pt[]) => ({
   type: 'Feature' as const,
@@ -43,14 +55,15 @@ const toLine = (pts: Pt[]) => ({
 
 export default function InteractiveMap({
   route = [],
-  altRoute = [],
+  detour,
   markers = [],
   plannedStops = [],
   padding = { top: 120, right: 40, bottom: 320, left: 40 },
 }: Props) {
   const mapStyle = useMapStyle();
   const { colors } = useTheme();
-  const bounds = boundsOf([...route, ...altRoute, ...markers.map((m) => m.point), ...plannedStops]);
+  const detourPoints = detour ? [...detour.shared, ...detour.added].flat() : [];
+  const bounds = boundsOf([...route, ...detourPoints, ...markers.map((m) => m.point), ...plannedStops]);
   const stopGroups = new Map<string, { stop: PickupStop; number: number }[]>();
   plannedStops.forEach((stop, index) => {
     const key = `${stop.lng},${stop.lat}`;
@@ -79,24 +92,34 @@ export default function InteractiveMap({
             id='route-glow'
             type='line'
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-            paint={{ 'line-color': colors.brand, 'line-width': 14, 'line-opacity': 0.25 }}
+            paint={{ 'line-color': colors.brand, 'line-width': 14, 'line-opacity': detour ? 0.12 : 0.25 }}
           />
           <Layer
             id='route-line'
+            type='line'
+            layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+            paint={{ 'line-color': colors.brand, 'line-width': 5, 'line-opacity': detour ? 0.35 : 1 }}
+          />
+        </GeoJSONSource>
+      )}
+
+      {!!detour?.shared.length && (
+        <GeoJSONSource id='detour-shared' data={toLines(detour.shared)}>
+          <Layer
+            id='detour-shared-line'
             type='line'
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             paint={{ 'line-color': colors.brand, 'line-width': 5 }}
           />
         </GeoJSONSource>
       )}
-
-      {altRoute.length > 1 && (
-        <GeoJSONSource id='alt-route' data={toLine(altRoute)}>
+      {!!detour?.added.length && (
+        <GeoJSONSource id='detour-added' data={toLines(detour.added)}>
           <Layer
-            id='alt-route-line'
+            id='detour-added-line'
             type='line'
-            layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-            paint={{ 'line-color': '#f97316', 'line-width': 4 }}
+            layout={{ 'line-join': 'round' }}
+            paint={{ 'line-color': colors.brand, 'line-width': 5, 'line-dasharray': [2, 1.5] }}
           />
         </GeoJSONSource>
       )}

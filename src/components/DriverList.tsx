@@ -8,7 +8,6 @@ import { offerStatusLabels, type OfferStatus, type Result } from '@/lib/rides';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
-import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import PressButton from '@/components/PressButton';
@@ -16,8 +15,6 @@ import PressButton from '@/components/PressButton';
 type Props = {
   drivers: Result[];
   emptyMessage?: string;
-  notice?: ReactNode;
-  onRetry?: () => void;
   // The driver the rider has tapped, if any; this shows the Confirm button.
   chosenId: string | null;
   offerStatuses: Partial<Record<string, OfferStatus>>;
@@ -29,6 +26,8 @@ type Props = {
   summary?: string;
   priceText?: string;
   confirmLabel?: string;
+  // A line above the confirm button, such as what pressing it does with the rider's money.
+  confirmNote?: string;
   hideDeparture?: boolean;
 };
 
@@ -43,8 +42,8 @@ const initialsOf = (name: string) =>
 
 // Full-screen "Available drivers" list. Tapping a card selects it; Confirm sends the request.
 export default function DriverList({
-  drivers, emptyMessage, notice, onRetry, chosenId, offerStatuses, sendingRideId, onChoose, onBack, onConfirm,
-  summary, priceText, confirmLabel, hideDeparture,
+  drivers, emptyMessage, chosenId, offerStatuses, sendingRideId, onChoose, onBack, onConfirm,
+  summary, priceText, confirmLabel, confirmNote, hideDeparture,
 }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -58,11 +57,10 @@ export default function DriverList({
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8 + 46 + 18,
-          paddingBottom: insets.bottom + (chosenId ? 100 : 24),
+          paddingBottom: insets.bottom + (chosenId ? (confirmNote ? 150 : 100) : 24),
           paddingHorizontal: 20,
         }}
       >
-        {notice && <View style={styles.notice}>{notice}</View>}
         {n > 0 ? (
           <Text style={styles.count}>
             {summary ?? `${n} driver${n === 1 ? '' : 's'} match${n === 1 ? 'es' : ''} your route`}
@@ -70,11 +68,6 @@ export default function DriverList({
         ) : !!emptyMessage && (
           <View style={styles.list}>
             <InlineNotice message={emptyMessage} />
-            {onRetry && (
-              <PressButton style={styles.confirm} onPress={onRetry}>
-                <Text style={styles.confirmText}>Retry</Text>
-              </PressButton>
-            )}
           </View>
         )}
 
@@ -124,6 +117,7 @@ export default function DriverList({
 
       {chosenId && (
         <View style={[styles.confirmWrap, { paddingBottom: insets.bottom + 16 }]}>
+          {!!confirmNote && !chosenStatus && <Text style={styles.confirmNote}>{confirmNote}</Text>}
           <PressButton style={styles.confirm} onPress={onConfirm} disabled={!!chosenStatus || !!sendingRideId}>
             <Text style={styles.confirmText}>
               {sendingRideId === chosenId
@@ -163,6 +157,14 @@ const makeStyles = (c: Colors) =>
     rating: { fontFamily: fonts.regular, fontSize: 14, color: c.textSecondary },
     price: { fontFamily: fonts.titleSemibold, fontSize: 22, color: c.text },
     confirmWrap: { position: 'absolute', left: 20, right: 20, bottom: 0 },
+    confirmNote: {
+      fontFamily: fonts.regular,
+      fontSize: 13,
+      lineHeight: 18,
+      color: c.textSecondary,
+      textAlign: 'center',
+      marginBottom: 10,
+    },
     confirm: {
       height: 54,
       borderRadius: 18,

@@ -11,6 +11,7 @@
     "@react-native-community/datetimepicker": "9.1.0",
     "@react-navigation/drawer": "^7.14.4",
     "@stadiamaps/api": "^9.1.0",
+    "@stripe/stripe-react-native": "0.64.0",
     "@supabase/supabase-js": "^2.117.3",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~57.0.2",
@@ -42,7 +43,10 @@
     "typescript": "~6.0.3"
   },
   "devDependencies": {
+    "@types/jest": "29.5.14",
     "@types/react": "~19.2.2",
+    "jest": "~29.7.0",
+    "jest-expo": "~57.0.6",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -51,7 +55,19 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test": "jest"
   },
-  "private": true
+  "private": true,
+  "jest": {
+    "preset": "jest-expo",
+    "moduleNameMapper": {
+      "^@/assets/(.*)$": "<rootDir>/assets/$1",
+      "^@/(.*)$": "<rootDir>/src/$1"
+    },
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/android/"
+    ]
+  }
 }

@@ -27,7 +27,7 @@ export default function CartView({ lines, onEdit, onNext }: Props) {
       >
         <Text style={styles.title}>Your cart</Text>
         {lines.length === 0 ? (
-          <Text style={styles.empty}>Your cart is empty. Add something from a store.</Text>
+          <Text style={styles.empty}>Your cart is empty. Add something from the store.</Text>
         ) : (
           <>
             {lines.map(({ item, qty }) => (

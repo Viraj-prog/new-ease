@@ -2,16 +2,22 @@ import type { Pt } from '@/lib/geo';
 import { useNotify } from '@/lib/notify';
 import { errText, resolveDestination, resolveStart } from '@/lib/places';
 import {
+  cancelBooking,
+  cancelOtherSearches,
   loadRequestOffers,
   loadOpenPassengerRequest,
   saveRequest,
   searchRides,
-  sendRequest,
   type OfferStatus,
   type Result,
 } from '@/lib/rides';
+import { formatCents } from '@/lib/payments';
 import { getRoute } from '@/lib/routing';
+import { useHoldAndSend } from '@/hooks/useHoldAndSend';
+import { BACKUP_CHECK_MS, useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
+
+const REQUEST_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 function mergeOfferStatuses(
   current: Partial<Record<string, OfferStatus>>,
@@ -29,6 +35,7 @@ function mergeOfferStatuses(
 // Passenger side: search drivers, look at one, and ask for a ride.
 export function usePassengerFlow(userId: string | undefined, onAccepted?: (driverName: string) => void) {
   const notify = useNotify();
+  const holdAndSend = useHoldAndSend();
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState('');
   const [results, setResults] = useState<Result[]>([]);
@@ -38,6 +45,8 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
 
   const [offerStatuses, setOfferStatuses] = useState<Partial<Record<string, OfferStatus>>>({});
   const [sendingRideId, setSendingRideId] = useState<string | null>(null);
+  // The fare held on the rider's card for each driver they asked, in cents.
+  const [heldCents, setHeldCents] = useState<Partial<Record<string, number>>>({});
   const sending = useRef<string | null>(null);
   const lastSentRequest = useRef<string | null>(null);
   const driverNames = useRef(new Map<string, string>());
@@ -47,7 +56,17 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
     acceptedRef.current = onAccepted;
   });
 
-  // A request can be accepted directly or through any of its outstanding offers.
+  // A request can be accepted directly or through any of its outstanding offers. A live change to
+  // the request or its offers checks at once; the timer is a backup.
+  const checkNow = useRef<() => void>(() => {});
+  useLiveRefresh(
+    requestId ? `rider-${requestId}` : null,
+    [
+      { table: 'ride_offers', filter: `requestId=eq.${requestId}` },
+      { table: 'ride_requests', filter: `id=eq.${requestId}` },
+    ],
+    () => checkNow.current(),
+  );
   useEffect(() => {
     if (!requestId) return;
     const id = requestId;
@@ -77,8 +96,10 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
     }
 
     void check();
-    const t = setInterval(check, 8000);
+    checkNow.current = () => void check();
+    const t = setInterval(check, BACKUP_CHECK_MS);
     return () => {
+      checkNow.current = () => {};
       cancelled = true;
       clearInterval(t);
     };
@@ -99,7 +120,7 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
       const saved = await loadOpenPassengerRequest(id, userId);
       if (!saved || !saved.departAt ||
           ![saved.pickupLat, saved.pickupLng, saved.dropoffLat, saved.dropoffLng].every(Number.isFinite)) {
-        setMsg('This request can no longer be reopened. Start a new search to find a ride.');
+        setMsg('This request can no longer be reopened. Start a new search to find a driver.');
         return 'error';
       }
       const from = { lat: saved.pickupLat, lng: saved.pickupLng };
@@ -110,7 +131,7 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
         loadRequestOffers(id),
       ]);
       if (snapshot.acceptedRideId) {
-        setMsg('Another driver already accepted this request. Check Trips for your booking.');
+        setMsg('Another driver already accepted this request. Check Scheduled Trips for your booking.');
         return 'error';
       }
       lastSentRequest.current = id;
@@ -144,6 +165,11 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
   ): Promise<'found' | 'none' | 'error'> {
     if (!userId || sending.current) return 'error';
     clear();
+    // A card hold lasts 7 days, so riders can only book trips leaving within that time.
+    if (when.getTime() > Date.now() + REQUEST_WINDOW_MS) {
+      setMsg('You can request trips leaving within the next 7 days.');
+      return 'error';
+    }
     setLoading(true);
     try {
       const from = known?.from ?? (await resolveStart(fromText));
@@ -171,6 +197,18 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
       });
       if (nextRequestId !== requestId) setOfferStatuses({});
       setRequestId(nextRequestId);
+      try {
+        if (await cancelOtherSearches(userId, nextRequestId, when)) {
+          notify({
+            kind: 'alert',
+            title: 'Earlier search replaced',
+            subtitle: 'Requests from your other search that day were withdrawn.',
+          });
+        }
+      } catch (e) {
+        // The new search still works; the old one stays listed under Scheduled Trips.
+        console.warn('Could not close an earlier search', e);
+      }
 
       const list = await searchRides(from, to, when, userId, direct.distanceKm);
       driverNames.current = new Map(list.map((ride) => [ride.rideId, ride.driverName]));
@@ -185,6 +223,39 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
     }
   }
 
+  // The rider backed out without asking any driver, so the search is closed and nobody can book
+  // them on it. A search that was sent to a driver, accepted or reopened is left alone.
+  const abandon = useCallback(() => {
+    const id = requestId;
+    if (!id || sending.current || lastSentRequest.current === id || notifiedRequest.current === id) return;
+    setRequestId(null);
+    // Check the database first: a driver may have accepted the rider a moment ago.
+    loadRequestOffers(id)
+      .then(({ acceptedRideId, offers }) => (acceptedRideId || offers.length ? undefined : cancelBooking(id)))
+      .catch((e) => console.warn('Could not close the search', e));
+  }, [requestId]);
+
+  // "Cancel request" on the waiting screen: withdraw every request and close the search.
+  const [cancelling, setCancelling] = useState(false);
+  async function cancelSearch() {
+    if (!requestId || cancelling) return false;
+    setCancelling(true);
+    try {
+      await cancelBooking(requestId);
+      lastSentRequest.current = null;
+      setRequestId(null);
+      setOfferStatuses({});
+      notify({ kind: 'success', title: 'Request cancelled' });
+      return true;
+    } catch (e) {
+      console.error(e);
+      notify({ kind: 'alert', title: 'Could not cancel the request', subtitle: errText(e) });
+      return false;
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   async function request(r: Result) {
     if (!requestId || sending.current || offerStatuses[r.rideId] || notifiedRequest.current === requestId) {
       return false;
@@ -192,10 +263,14 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
     sending.current = r.rideId;
     setSendingRideId(r.rideId);
     try {
-      await sendRequest(requestId, r.rideId);
+      // The fare is held on the rider's card with Google Pay before the request is sent.
+      const amount = await holdAndSend(requestId, r.rideId);
+      if (amount === null) return false;
       lastSentRequest.current = requestId;
       setOfferStatuses((current) => ({ ...current, [r.rideId]: current[r.rideId] ?? 'pending' }));
+      setHeldCents((current) => ({ ...current, [r.rideId]: amount }));
       setMsg('');
+      notify({ kind: 'success', title: `${formatCents(amount)} held`, subtitle: 'You are charged when the trip ends.' });
       return true;
     } catch (e) {
       console.error(e);
@@ -212,7 +287,7 @@ export function usePassengerFlow(userId: string | undefined, onAccepted?: (drive
   }
 
   return {
-    loading, msg, results, pickup, dropoff, offerStatuses, sendingRideId,
-    search, resume, request, clear,
+    loading, msg, results, pickup, dropoff, offerStatuses, sendingRideId, cancelling, heldCents,
+    search, resume, request, clear, abandon, cancelSearch,
   };
 }

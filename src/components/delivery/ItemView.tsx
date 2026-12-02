@@ -1,5 +1,5 @@
 import PressButton from '@/components/PressButton';
-import { money, TINT_SLOT, type Item, type Store } from '@/lib/delivery';
+import { categorySlot, money, type Item, type Store } from '@/lib/delivery';
 import { useTheme } from '@/lib/theme';
 import { fonts } from '@/styles/fonts';
 import { type Colors } from '@/styles/theme';
@@ -36,7 +36,7 @@ export default function ItemView({ item, store, inCart, editing, onDone }: Props
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.picture, { marginTop: insets.top + 68, backgroundColor: colors.avatars[TINT_SLOT[store.tint]].bg }]}>
+      <View style={[styles.picture, { marginTop: insets.top + 68, backgroundColor: colors.avatars[categorySlot(item.category)].bg }]}>
         <Text style={styles.emoji}>{item.emoji}</Text>
       </View>
 

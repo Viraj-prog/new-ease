@@ -1,4 +1,3 @@
-import type { Result } from '@/lib/rides';
 import { supabase } from '@/lib/supabase';
 
 export type Tint = 'blue' | 'red' | 'green';
@@ -18,11 +17,42 @@ export type Store = { id: string; name: string; tint: Tint; items: Item[] };
 export type Cart = Record<string, number>;
 export type CartLine = { item: Item; qty: number };
 
-// The theme's soft avatar colours, used behind the item pictures.
-export const TINT_SLOT: Record<Tint, number> = { blue: 4, red: 3, green: 1 };
+// The app sells everything as one store. The database still groups items by its sample stores
+// (migration 010); they are merged into this one when loaded.
+export const STORE = { id: 'ease-market', name: 'Ease Market' } as const;
 
-// A flat placeholder fee until delivery pricing is decided.
-export const DELIVERY_FEE = 4.99;
+// The theme's soft avatar colour behind an item's picture, by its category:
+// 0 purple, 1 green, 2 gold, 3 red, 4 blue.
+const CATEGORY_SLOT: Record<string, number> = {
+  Produce: 1, Dairy: 4, Bakery: 2, Kitchen: 2, Home: 0, Clothing: 3,
+  Electronics: 4, Stationery: 0, Party: 3, Cleaning: 1,
+};
+export function categorySlot(category: string) {
+  if (category in CATEGORY_SLOT) return CATEGORY_SLOT[category];
+  let h = 0;
+  for (let i = 0; i < category.length; i++) h = (h * 31 + category.charCodeAt(i)) >>> 0;
+  return h % 5;
+}
+
+// Every item as sold by the one store.
+export function oneStore(stores: Store[]): Store {
+  return {
+    ...STORE,
+    tint: 'blue',
+    items: stores.flatMap((s) => s.items.map((i) => ({ ...i, storeId: STORE.id }))),
+  };
+}
+
+// The store's items in rows by category, in the order the categories first appear.
+export function itemsByCategory(items: Item[]): { category: string; items: Item[] }[] {
+  const groups = new Map<string, Item[]>();
+  for (const item of items) {
+    const key = item.category || 'Other';
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  return [...groups].map(([category, list]) => ({ category, items: list }));
+}
+
 
 export const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -37,29 +67,6 @@ export function cartLines(cart: Cart, stores: Store[]): CartLine[] {
 // Added up in cents, so prices like 1.89 do not drift.
 export const subtotalOf = (lines: CartLine[]) =>
   lines.reduce((sum, l) => sum + Math.round(l.item.price * 100) * l.qty, 0) / 100;
-
-// There are no delivery drivers in the database yet, so these are sample ones.
-const sample = (id: string, driverName: string, rating: number, pickupKm: number): Result => ({
-  rideId: id,
-  driverName,
-  rating,
-  // Not shown for deliveries.
-  departAt: '',
-  fare: null,
-  pickupKm,
-  dropoffKm: 0,
-  tripKm: 0,
-  tripMin: 0,
-  route: [],
-  start: { lat: 0, lng: 0 },
-  end: { lat: 0, lng: 0 },
-});
-
-export const SAMPLE_DRIVERS: Result[] = [
-  sample('delivery-driver-alex', 'Alex Chen', 4.9, 1.2),
-  sample('delivery-driver-priya', 'Priya Sharma', 4.8, 2.1),
-  sample('delivery-driver-marcus', 'Marcus Lee', 4.6, 0.8),
-];
 
 // ---- Catalogue ----
 
@@ -83,7 +90,7 @@ const store = (id: string, name: string, tint: Tint, rows: Row[]): Store => ({
 
 // The same rows as the delivery catalogue migration in supabase/migrations/, shown until it has
 // been run.
-export const BUILT_IN: Store[] = [
+const SAMPLE_STORES: Store[] = [
   store('walmart', 'Walmart', 'blue', [
     ['bananas', 'Bananas', '1 bunch', 'Produce', 'A bunch of ripe yellow bananas, ready to eat or bake with.', 1.89, '🍌'],
     ['milk', 'Whole Milk', '2 L', 'Dairy', 'Fresh whole milk, 3.25% milk fat. Delivered cold and ready for cereal, coffee, or cooking.', 4.49, '🥛'],
@@ -110,7 +117,9 @@ export const BUILT_IN: Store[] = [
   ]),
 ];
 
-// The stores and items from the database, or the built-in list if they cannot be read.
+export const BUILT_IN: Store[] = [oneStore(SAMPLE_STORES)];
+
+// The store's items from the database, or the built-in list if they cannot be read.
 export async function loadCatalog(): Promise<Store[]> {
   const [stores, items] = await Promise.all([
     supabase.from('delivery_stores').select('id, name, tint').order('sort'),
@@ -122,10 +131,10 @@ export async function loadCatalog(): Promise<Store[]> {
     return BUILT_IN;
   }
   if (!stores.data?.length) return BUILT_IN;
-  return (stores.data as Omit<Store, 'items'>[]).map((s) => ({
+  return [oneStore((stores.data as Omit<Store, 'items'>[]).map((s) => ({
     ...s,
     items: ((items.data ?? []) as Item[])
       .filter((i) => i.storeId === s.id)
       .map((i) => ({ ...i, price: Number(i.price) })),
-  }));
+  })))];
 }

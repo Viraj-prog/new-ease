@@ -56,7 +56,7 @@ export default function ProfileScreen() {
 
           <View style={styles.inset}>
             <View style={styles.stat}>
-              <Text style={styles.label}>Total Rides</Text>
+              <Text style={styles.label}>Total Trips</Text>
               <Text style={styles.statValue}>{profile?.totalRides ?? 0}</Text>
             </View>
             <View style={styles.statDivider} />
