@@ -9,6 +9,8 @@ app looks like today.
 - `docs/trip-flow-plan.md` holds the later trip-flow fixes, the decisions behind them and the test
   record.
 - `docs/deferred-tests.md` lists the device tests still to run.
+- `docs/release.md` explains the installable build (EAS, `preview` profile) and over-the-air
+  updates (EAS Update). Native changes need a new APK; tell the user when a change does.
 
 ---
 
@@ -33,6 +35,7 @@ npx expo lint               # lint
 npx tsc --noEmit            # typecheck
 npm test                    # unit tests (jest-expo; tests live in src/**/__tests__)
 npx expo-doctor             # diagnose dependency and config issues
+eas update --channel preview --environment preview --message "..."  # ship JS changes to installed APKs
 ```
 
 Run lint, typecheck and the unit tests before declaring any task done, and fix what they report.

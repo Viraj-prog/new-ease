@@ -59,6 +59,12 @@
         "projectId": "40ced7e2-7a50-486c-837a-850e17bb8905"
       }
     },
-    "owner": "fortunen77s-team"
+    "owner": "fortunen77s-team",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/40ced7e2-7a50-486c-837a-850e17bb8905"
+    }
   }
 }
