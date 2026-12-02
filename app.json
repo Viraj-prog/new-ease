@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "ease-cmpt496",
+    "name": "@Ease",
     "slug": "ease-cmpt496",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,7 +12,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#1E90FF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -59,6 +59,12 @@
         "projectId": "40ced7e2-7a50-486c-837a-850e17bb8905"
       }
     },
-    "owner": "fortunen77s-team"
+    "owner": "fortunen77s-team",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/40ced7e2-7a50-486c-837a-850e17bb8905"
+    }
   }
 }

@@ -1,0 +1,5 @@
+# Local Android builds rewrite these files in node_modules (React Native's Gradle plugin drops the
+# manifest's package attribute), so they differ from a fresh install on EAS Build. Leaving them out
+# keeps the fingerprint (the runtime version) the same here and on EAS. Library versions still count
+# through their package.json.
+node_modules/**/android/src/main/AndroidManifest.xml
